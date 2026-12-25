@@ -155,6 +155,7 @@ th, td { padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align:
 .how .gold { font-weight: 400; }
 #mix td:first-child { font-weight: 600; min-width: 240px; }
 :is(#alch, #aid-list, #craft, #enchant) td:first-child { min-width: 240px; }
+:is(#aid-list, #enchant) td:first-child { min-width: 200px; } :is(#aid-list, #enchant) td:nth-child(2) { min-width: 180px; }
 #mix td:nth-child(3) { color: var(--dim); font-size: 13px; min-width: 200px; }
 #mix-rest { display: grid; gap: 4px; margin-top: 12px; font-size: 14px; }
 #mix-skipped { margin-top: 10px; }
@@ -163,7 +164,7 @@ th, td { padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align:
 .method ul { margin: 10px 0; padding-left: 20px; max-width: 78ch; }
 .method li { margin-bottom: 6px; }
 
-.tabs { display: grid; grid-template-columns: repeat(10, 1fr); gap: 8px; overflow-x: auto; margin-bottom: 24px; scrollbar-width: none; }
+.tabs { display: grid; grid-template-columns: repeat(11, 1fr); gap: 8px; overflow-x: auto; margin-bottom: 24px; scrollbar-width: none; }
 .tabs button { display: grid; justify-items: center; gap: 8px; padding: 14px 6px 12px; border-radius: 10px; background: color-mix(in srgb, var(--panel) 80%, transparent); color: var(--dim); font-size: 14px; white-space: nowrap; }
 .tabs button::before { content: ""; width: 44px; height: 44px; border-radius: 8px; border: 1px solid #000; background: var(--raise) var(--pic) center / 108%; filter: saturate(.55) brightness(.8); transition: filter .15s; }
 .tabs button:hover { color: var(--ink); }
@@ -204,6 +205,7 @@ footer.credit { margin-top: 24px; }
 [data-tab=hunt] .hero { background-image: url(img/hero-hunt.webp); }
 [data-tab=enchant] .hero { background-image: url(img/hero-enchant.webp); }
 [data-tab=craft] .hero { background-image: url(img/hero-craft.webp); }
+[data-tab=fish] .hero { background-image: url(img/hero-fish.webp); }
 [data-tab=aid] .hero { background-image: url(img/hero-aid.webp); }
 [data-tab=trade] .hero { background-image: url(img/hero-trade.webp); }
 .top .sub, .top .region, .status { color: var(--ink); text-shadow: 0 1px 6px #000; }

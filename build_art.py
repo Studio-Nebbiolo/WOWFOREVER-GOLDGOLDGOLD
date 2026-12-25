@@ -22,7 +22,7 @@ def screen(i):
     im = load(f'blp/{i}.blp', f'https://wago.tools/api/casc/{i}?download'); a, b = (.166, .834) if i > 7000000 else (.262, .765)
     return im.crop((0, int(im.height*a), im.width, int(im.height*b)))
 
-HERO = dict(alliance=7963776, horde=7963779, herb=7963783, alch=7963782, ore=7963781, dungeon=7963741, hunt=7963784, enchant=7963775, craft=7963777, trade=8423398, aid=6213070)
+HERO = dict(alliance=7963776, horde=7963779, herb=7963783, alch=7963782, ore=7963781, dungeon=7963741, hunt=7963784, enchant=7963775, craft=7963777, trade=8423398, fish=6213070, aid=7950679)
 DUNGEON = {'blackrock-depths': 131824, 'alcaz': 7963734, 'blackmaw': 7963784, 'dire-maul': 131835, 'monastery': 131852, 'maraudon': 131850, 'uldaman': 131876,
            'stockade': 131870, 'sunken-temple': 131872, 'kroldok': 7963780, 'shadowfang': 131869, 'stratholme': 131871, 'zulfarrak': 131885, 'lordaeron': 7963782, 'hyjal': 7963778}
 for n, i in HERO.items(): screen(i).resize((1600, 608), Image.LANCZOS).save(out/f'hero-{n}.webp', quality=66, method=6)

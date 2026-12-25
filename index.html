@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hahmlet:wght@600;800&display=swap">
-<link rel="stylesheet" href="style.css?v=c6bab5d5b">
+<link rel="stylesheet" href="style.css?v=eac7a8b2">
 </head>
 <body>
 <div class="hero" aria-hidden="true"></div>
@@ -35,7 +35,8 @@
   <button type="button" role="tab" id="t-ore" data-tab="ore" data-pic="inv_pick_02" aria-controls="p-ore">채광</button>
   <button type="button" role="tab" id="t-dungeon" data-tab="dungeon" data-pic="inv_misc_key_13" aria-controls="p-dungeon">던전</button>
   <button type="button" role="tab" id="t-hunt" data-tab="hunt" data-pic="inv_misc_pelt_wolf_01" aria-controls="p-hunt">무두질·사냥</button>
-  <button type="button" role="tab" id="t-aid" data-tab="aid" data-pic="trade_fishing" aria-controls="p-aid">낚시·응급치료</button>
+  <button type="button" role="tab" id="t-fish" data-tab="fish" data-pic="trade_fishing" aria-controls="p-fish">낚시</button>
+  <button type="button" role="tab" id="t-aid" data-tab="aid" data-pic="spell_holy_sealofsacrifice" aria-controls="p-aid">응급치료</button>
   <button type="button" role="tab" id="t-enchant" data-tab="enchant" data-pic="trade_engraving" aria-controls="p-enchant">마법부여</button>
   <button type="button" role="tab" id="t-craft" data-tab="craft" data-pic="trade_blacksmithing" aria-controls="p-craft">제작</button>
   <button type="button" role="tab" id="t-trade" data-tab="trade" data-pic="inv_letter_15" aria-controls="p-trade">거래·퀘스트</button>
@@ -359,7 +360,7 @@
 </section>
 </div>
 
-<div id="p-aid" role="tabpanel" aria-labelledby="t-aid" hidden>
+<div id="p-fish" role="tabpanel" aria-labelledby="t-fish" hidden>
 <section class="block" aria-labelledby="fish-h">
   <h2 id="fish-h" data-pic="trade_fishing">낚아서 팔기</h2>
   <p class="note">지역마다 무엇이 얼마나 낚이는지 기록한 비율에 지금 <span data-region>한국</span> 시세를 곱한 추정치입니다. 시간당 180번은 한 번에 약 20초로 잡은 어림값이니, 직접 재 본 횟수로 바꾸세요.</p>
@@ -380,6 +381,19 @@
   <p class="note">위 표는 아무 물가에서나 던질 때이고, 이것은 웅덩이와 잔해만 찾아다니며 잰 해외 기록입니다.</p>
   <div class="scroll"><table id="fish" class="cards"><thead><tr><th>장소</th><th class="n"><span data-region>한국</span> 시세로</th><th class="n">해외 기록</th><th>필요한 것</th><th>주재료와 근거</th></tr></thead><tbody></tbody></table></div>
 </section>
+<section class="block method">
+  <h2>계산 방법과 한계</h2>
+  <ul>
+    <li>지역별 어획 비율은 12월 8일까지 플레이어가 낚은 기록이고, 같은 지역 안에서도 물가에 따라 다를 수 있습니다. '일부만 확인'은 유리비늘연어 비율만 알려져 실제로는 조금 더 벌 수 있습니다.</li>
+    <li>숙련도가 필요 숙련도보다 95 높아야 물고기를 놓치지 않습니다. 그보다 낮으면 계산보다 적게 법니다. 이 규칙은 클래식 기준입니다.</li>
+    <li>상자에서 나온 것은 개수가 알려지지 않아 1개씩으로 셌습니다. 물의 정수처럼 드물게 나오는 것이 큰 몫인 지역은 운에 따라 금액이 크게 달라집니다.</li>
+    <li>한 시간에 낚은 것이 등록 수에 비해 많으면 다 팔리지 않거나 값이 내려갑니다. 등록 수를 함께 보세요.</li>
+    <li>출처: Wowhead 어획·상자 기록(PewPewShop이 12월 8일에 정리한 값), <a href="https://warcraftmaps.com/gold/fishing" target="_blank" rel="noopener">warcraftmaps 낚시(시간당 횟수, 숙련도)</a></li>
+  </ul>
+</section>
+</div>
+
+<div id="p-aid" role="tabpanel" aria-labelledby="t-aid" hidden>
 <section class="block" aria-labelledby="aid-h">
   <h2 id="aid-h" data-pic="spell_holy_sealofsacrifice">응급치료로 만들어 팔기</h2>
   <p class="note">경매장과 상인에게 재료를 사서 붕대, 해독제, 찜질약, 치유 물약을 만들어 팔 때 남는 돈입니다. 와우 포에버에서는 치유 물약을 연금술이 아니라 응급치료로 만듭니다.</p>
@@ -408,13 +422,9 @@
 <section class="block method">
   <h2>계산 방법과 한계</h2>
   <ul>
-    <li>지역별 어획 비율은 12월 8일까지 플레이어가 낚은 기록이고, 같은 지역 안에서도 물가에 따라 다를 수 있습니다. '일부만 확인'은 유리비늘연어 비율만 알려져 실제로는 조금 더 벌 수 있습니다.</li>
-    <li>숙련도가 필요 숙련도보다 95 높아야 물고기를 놓치지 않습니다. 그보다 낮으면 계산보다 적게 법니다. 이 규칙은 클래식 기준입니다.</li>
-    <li>상자에서 나온 것은 개수가 알려지지 않아 1개씩으로 셌습니다. 물의 정수처럼 드물게 나오는 것이 큰 몫인 지역은 운에 따라 금액이 크게 달라집니다.</li>
-    <li>한 시간에 낚은 것이 등록 수에 비해 많으면 다 팔리지 않거나 값이 내려갑니다. 등록 수를 함께 보세요.</li>
-    <li>응급치료의 제작 시간은 1회 3초, 캠프 시설은 10초입니다. 이익 계산은 연금술 탭과 같고, 양념과 약병은 상인 값과 경매장 값 중 싼 쪽을 씁니다. 옷감과 독주머니를 직접 모았다면 재료비만큼 더 남습니다.</li>
+    <li>제작 시간은 1회 3초, 캠프 시설은 10초입니다. 이익 계산은 연금술 탭과 같고, 양념과 약병은 상인 값과 경매장 값 중 싼 쪽을 씁니다. 옷감과 독주머니를 직접 모았다면 재료비만큼 더 남습니다.</li>
     <li>숙련도에 '약'이 붙은 것은 어림값입니다.</li>
-    <li>출처: Wowhead 어획·상자 기록(PewPewShop이 12월 8일에 정리한 값), <a href="https://warcraftmaps.com/gold/fishing" target="_blank" rel="noopener">warcraftmaps 낚시(시간당 횟수, 숙련도)</a>, <a href="https://metabot.gg/ko_KR/wow-forever" target="_blank" rel="noopener">MetaBot.GG(배우는 곳, 상인)</a></li>
+    <li>출처: <a href="https://metabot.gg/ko_KR/wow-forever" target="_blank" rel="noopener">MetaBot.GG(배우는 곳, 상인)</a></li>
   </ul>
 </section>
 </div>
@@ -525,6 +535,6 @@
 <script src="aid.js?v=f4fcc8ffb"></script>
 <script src="planner.js?v=752a1598b"></script>
 <script src="app.js?v=a65ece5fb"></script>
-<script src="money.js?v=e8909decb"></script>
+<script src="money.js?v=a955105e"></script>
 </body>
 </html>

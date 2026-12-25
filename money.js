@@ -197,7 +197,6 @@
   }
   const thick = (p) => (p.r.resultListed || 0) >= 10;
   function drawAid() {
-    drawFish(); drawFarms(['fish']);
     const list = aidPlans().filter((p) => (!$('aid-liquid').checked || thick(p)) && (!$('aid-gain').checked || p.gain > 0)).sort((a, b) => (b.n > 0) - (a.n > 0) || (b.hourly ?? -1e15) - (a.hourly ?? -1e15) || b.gain - a.gain);
     craftState('First Aid', 'aid-state');
     drawHour('aid-hour', hourPlan(list));
@@ -212,7 +211,7 @@
   for (const f of AID_FIELDS) {
     const k = $(f).type === 'checkbox' ? 'checked' : 'value';
     if (f in aidSaved) $(f)[k] = aidSaved[f];
-    $(f).onchange = () => { store.set('aid', Object.fromEntries(AID_FIELDS.map((x) => [x, $(x)[$(x).type === 'checkbox' ? 'checked' : 'value']]))); drawAid(); };
+    $(f).onchange = () => { store.set('aid', Object.fromEntries(AID_FIELDS.map((x) => [x, $(x)[$(x).type === 'checkbox' ? 'checked' : 'value']]))); draw(); };
   }
 
   /* ---------- 제작 ---------- */
@@ -352,11 +351,11 @@
     rows.push({ art: 'dg-zulfarrak', name: '줄파락 솔로 네임드', sub: '우두머리 7명, 시간당 4~5판', lo: z * 4, hi: z * 5, need: '60레벨, 줄파락의 나무망치', why: '상점가(어느 서버나 같음)', tab: 'dungeon' });
     for (const d of F.dungeons.filter((x) => x.top)) rows.push({ art: `dg-${d.art}`, name: `${d.name} 솔로`, lo: d.lo, hi: d.hi, need: `60레벨 ${d.who === '아무나' ? '아무 직업' : d.who}`, why: evidence(d), tab: 'dungeon' });
     for (const x of F.farms.filter((f) => f.top)) {
-      const k = korean(x), base = { ic: x.ic, art: x.art || 'dg-blackmaw', name: x.name, sub: x.where, need: x.need, tab: x.kind === 'fish' ? 'aid' : 'hunt' };
+      const k = korean(x), base = { ic: x.ic, art: x.art || 'dg-blackmaw', name: x.name, sub: x.where, need: x.need, tab: x.kind === 'fish' ? 'fish' : 'hunt' };
       rows.push(k ? { ...base, g: k, why: `${regionName()} 시세, ${evidence(x)} ${span(x)}` } : { ...base, lo: x.lo, hi: x.hi, mid: x.mid, why: evidence(x) });
     }
     const sea = Object.keys(state.prices).length ? fishZones()[0] : null;
-    if (sea?.total) rows.push({ ic: 'inv_misc_fish_20', art: 'hero-aid', name: '물고기 낚아서 팔기', sub: sea.z.name, g: sea.total / G, need: '낚시', why: `${regionName()} 시세, 해외 어획 비율, 시간당 ${casts()}번 가정`, tab: 'aid' });
+    if (sea?.total) rows.push({ ic: 'inv_misc_fish_20', art: 'hero-fish', name: '물고기 낚아서 팔기', sub: sea.z.name, g: sea.total / G, need: '낚시', why: `${regionName()} 시세, 해외 어획 비율, 시간당 ${casts()}번 가정`, tab: 'fish' });
     const at = (x) => x.g ?? x.mid ?? (x.lo + x.hi) / 2;
     rows.sort((a, b) => at(b) - at(a));
     const top3 = rows.slice(0, 3), peak = Math.max(...rows.map((x) => x.hi ?? x.g)), much = (x) => (x.g != null ? `약 ${gold(x.g)}` : x.mid ? `평균 약 ${gold(x.mid)}` : span(x));
@@ -376,7 +375,7 @@
       ['약초채집', about(herb, (x) => x.r.gold), 'herb'], ['연금술', `캔 약초를 물약으로 만들면 ${about(potion, (x) => x.mix?.total || 0)} ${week('연금술')}`, 'alch'],
       ['채광', `${about(top, (x) => x.r.gold)} 신비한 수정이 나오느냐에 따라 크게 달라집니다.`, 'ore'],
       ['무두질', skins.length ? `${regionName()} 시세로 시간당 약 ${Math.round(Math.min(...skins))}~${gold(Math.max(...skins))}입니다. 해외 최고 기록은 63골드입니다.` : '해외 기록은 시간당 40~63골드입니다.', 'hunt'],
-      ['낚시', sea?.total ? `아무 물가에서나 던지면 시간당 최고 약 ${gold(sea.total / G)}(${sea.z.name})로 추정합니다.` : '시세를 기다리는 중입니다.', 'aid'],
+      ['낚시', sea?.total ? `아무 물가에서나 던지면 시간당 최고 약 ${gold(sea.total / G)}(${sea.z.name})로 추정합니다.` : '시세를 기다리는 중입니다.', 'fish'],
       ['응급치료', firstAid.steps.length ? `재료를 사서 만들면 첫 한 시간에 약 ${gold(firstAid.gain / G)}입니다. 매시간 되풀이할 수는 없습니다.` : recipesOf('First Aid').recipes ? '지금은 이익이 나는 제작품이 없습니다.' : '시세를 기다리는 중입니다.', 'aid'],
       ['마법부여', '시간당 기록이 없습니다. 마력 추출한 재료를 팔거나 오일, 마법 걸린 가죽을 만들어 팝니다.', 'enchant'],
       ['재봉술', `${week('재봉술')} 나머지는 제작품마다 다릅니다.`, 'craft', 'Tailoring'], ['가죽세공', `${week('가죽세공')} 나머지는 제작품마다 다릅니다.`, 'craft', 'Leatherworking'],
@@ -397,7 +396,7 @@
     $('levels').replaceChildren(...F.levels.map(([lv, what, g], i) => el('div', {}, pic(['inv_misc_head_murloc_01', 'ability_hunter_pet_wolf', 'ability_hunter_pet_turtle', 'spell_nature_earthbind'][i]), el('dt', { textContent: `${lv}레벨` }), el('dd', {}, `${what} `, el('span', { className: 'gold', textContent: `시간당 ${g}골드` })))));
   }
 
-  const DRAW = { all: drawAll, herb() {}, alch() {}, ore: drawOre, dungeon() { drawZf(); drawDungeons(); }, hunt() { drawFarms(['skin', 'mob']); }, aid: drawAid, enchant: drawEnchant, craft: drawCraft, trade() { drawWrits(); drawFlips(); drawFavor(); drawCross(); } };
+  const DRAW = { all: drawAll, herb() {}, alch() {}, ore: drawOre, dungeon() { drawZf(); drawDungeons(); }, hunt() { drawFarms(['skin', 'mob']); }, fish() { drawFish(); drawFarms(['fish']); }, aid: drawAid, enchant: drawEnchant, craft: drawCraft, trade() { drawWrits(); drawFlips(); drawFavor(); drawCross(); } };
   const draw = () => DRAW[tab]?.();
   $('ore-copy-way').onclick = () => copyWay('ore-');
   $('ore-skill').value = store.get('ore-skill', 300);
