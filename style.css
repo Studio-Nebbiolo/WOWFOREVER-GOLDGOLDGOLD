@@ -44,6 +44,8 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; m
 label.check { display: flex; align-items: center; gap: 7px; min-height: 34px; font-size: 13px; }
 
 main { display: grid; grid-template-columns: minmax(290px, 380px) minmax(0, 1fr); gap: 24px; align-items: start; }
+.sort { margin-top: 10px; }
+.sort button { flex: 1; padding: 6px 10px; font-size: 14px; }
 .rank ol { list-style: none; margin: 10px 0 0; padding: 0; max-height: 1000px; overflow-y: auto; }
 .rank li button {
   width: 100%; display: grid; grid-template-columns: 24px 1fr auto; gap: 0 8px; text-align: left; background: none;

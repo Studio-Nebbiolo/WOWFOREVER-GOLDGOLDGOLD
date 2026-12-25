@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>약초 수익 계산기 - 와우 포에버 한국 PvP</title>
-<link rel="stylesheet" href="style.css?v=23344255">
+<link rel="stylesheet" href="style.css?v=06f4f7f8">
 </head>
 <body>
 <header class="top">
@@ -48,6 +48,10 @@
 <main>
   <section class="rank" aria-labelledby="rank-h">
     <h2 id="rank-h">지역별 예상 수익 <small>시간당, 수수료 제외 후</small></h2>
+    <div class="seg sort" role="group" aria-label="순위 기준">
+      <button type="button" data-sort="herb">약초로 팔 때</button>
+      <button type="button" data-sort="potion">물약으로 팔 때</button>
+    </div>
     <ol id="rank"></ol>
   </section>
 
@@ -136,6 +140,7 @@
     <li>주름진 이끼, 장미갓, 가시덩굴 같은 희귀 재료는 확률이 공개되지 않아 뺐습니다. 실제 수익은 이만큼 더 높을 수 있습니다.</li>
     <li>시세는 플레이어가 애드온으로 올린 스캔이라 몇 시간에서 며칠 늦을 수 있고, 스캔마다 값이 크게 다르기도 합니다. 그래서 약초는 7일 중간값을 기본으로 씁니다. 팔기 전에 게임 안 가격을 확인하고, 다르면 시세 칸을 고치세요.</li>
     <li>지도에 찍힌 지점이 모두 차 있는 것은 아닙니다. 약초마다 동시에 뜨는 개수가 정해져 있고, 캐면 같은 묶음의 다른 지점에 다시 나옵니다. 표의 "동시에 뜨는 곳"이 그 수이며 계산에 들어가 있습니다.</li>
+    <li>"물약으로 팔 때" 순위는 약초로 팔 때 가장 좋은 동선에서 한 시간 캔 약초를 최적 조합으로 만들어 판 금액입니다. 재료비와 수수료는 뺐고, 물약 만드는 시간은 넣지 않았습니다.</li>
     <li>한국 서버는 하루 판매량 자료가 없어, 최적 조합은 물약마다 경매장 등록 수의 10%까지만 만드는 것으로 제한합니다. 물약 값은 위에서 고른 기준과 지금 최저가 중 낮은 쪽을, 사는 재료는 높은 쪽을 씁니다. 약초 값은 고른 기준 그대로입니다.</li>
     <li>한 번에 많이 올리면 가격이 떨어집니다. 등록 보증금과 유찰도 계산에 없습니다.</li>
   </ul>
@@ -147,6 +152,6 @@
 <script src="worldmap.js?v=edc4fe47"></script>
 <script src="recipes.js?v=8ccb360a"></script>
 <script src="planner.js?v=ce71d597"></script>
-<script src="app.js?v=ca5c7eaa"></script>
+<script src="app.js?v=c10dea47"></script>
 </body>
 </html>
