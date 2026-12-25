@@ -360,16 +360,16 @@
         li('캐기', el('p', {}, `한 시간 동안 아래 지도의 동선을 돕니다. 한 바퀴에 약 ${Math.round(sim.lap / 60)}분 걸립니다.`), ...main.filter(worth).map((id) => row(id, `${MATS[id]} ${mean[id] < 10 ? count(mean[id]) : `약 ${few(mean[id])}개`}`)), ...also.map((id) => row(id, `${MATS[id]} ${mean[id] < 10 ? count(mean[id]) : `약 ${few(mean[id])}개`}`, dim('함께 나옴')))),
         picks.length ? li('사기', ...(buys.length ? buys.map(([id, e]) => {
           const shopHere = vendor(id) && e.each >= vendor(id), by = shopHere && window.HERB_MATS[id].by?.[state.faction];
-          return row(id, `${e.name} ${e.qty.toLocaleString()}개`, dim(shopHere ? `상인에게 개당 ${money(e.each)}${by ? ` · ${by}` : ''}` : `경매장에서 개당 ${money(e.each)}쯤`), gold(money(e.cost)));
+          return row(id, `${e.name} ${e.qty.toLocaleString()}개`, dim(shopHere ? `상인에게 개당 ${money(e.each)}${by ? ` · ${by}` : ''}` : `경매장에서 개당 ${money(e.each)}쯤 · 매물 ${(state.prices[id]?.quantity || 0).toLocaleString()}개`), gold(money(e.cost)));
         }) : [el('p', { textContent: '살 것이 없습니다.' })])) : null,
         picks.length ? li('만들기', ...picks.map((p) => el('div', { className: 'plan-item' }, row(p.r.result.id, `${kor(p.r.result.name)} ${(p.n * p.made).toLocaleString()}개`, dim(`한 번에 ${p.r.reagents.map((x) => `${kor(x.name)} ${x.qty}`).join(', ')}`)), howTo(p.r, p.total / p.n))), el('p', { textContent: `제조에 모두 ${clock(res.craft)} 걸립니다.` })) : null,
         li('팔기', ...picks.map((p) => {
           const id = p.r.result.id, at = saleNow(id), floor = at - p.total / p.n / (p.made * keep), hot = mode === 'now' && spike(id);
-          return el('div', { className: 'plan-item' }, row(id, `${kor(p.r.result.name)} ${(p.n * p.made).toLocaleString()}개`, gold(`개당 ${money(at)}`), hot ? el('span', { className: 'spike', textContent: '급등', title: hot }) : null),
+          return el('div', { className: 'plan-item' }, row(id, `${kor(p.r.result.name)} ${(p.n * p.made).toLocaleString()}개`, gold(`개당 ${money(at)}`), dim(`지금 경매장에 ${p.listed.toLocaleString()}개`), hot ? el('span', { className: 'spike', textContent: '급등', title: hot }) : null),
             el('div', { className: 'how', textContent: `개당 ${money(floor)}보다 싸지면 만들지 말고 약초로 파세요.${hot ? ' 지금은 평소보다 비싸므로 몇 개만 올려 팔리는지 먼저 보세요.' : ''}` }));
         }), ...spare.map(([id, n]) => row(id, `${picks.length ? '남은 ' : ''}${MATS[id]} ${count(n)}`, gold(`개당 ${money(price(id))}`)))),
       ].filter(Boolean));
-      $('plan-note').textContent = picks.length ? `물약마다 등록 수의 ${num('mix-share', 1, 100, 10)}%까지만 만듭니다. 다 팔렸을 때의 금액이고, 경매장 수수료 5%는 뺐습니다.${small ? ' 조금밖에 못 버는 물약은 뺐습니다.' : ''}` : '지금 시세로는 만들어 파는 것보다 약초로 바로 파는 편이 낫습니다.';
+      $('plan-note').textContent = picks.length ? `${mixShare() === Infinity ? '만들 수 있는 만큼 만들어 이 값에 다 팔렸을 때의 금액입니다. 한꺼번에 많이 올리면 값이 내려갈 수 있습니다.' : `물약마다 등록 수의 ${num('mix-limit', 1, 100, 10)}%까지만 만들어 다 팔렸을 때의 금액입니다.`} 경매장 수수료 5%는 뺐습니다.${small ? ' 조금밖에 못 버는 물약은 뺐습니다.' : ''}` : '지금 시세로는 만들어 파는 것보다 약초로 바로 파는 편이 낫습니다.';
     });
   }
   const potionIncome = (r) => {
@@ -530,8 +530,10 @@
     return e;
   }
 
+  // 물약 제작 한도(등록 수 대비 비율). 비워 두면 제한이 없고, 재료는 올라온 매물 수까지 산다.
+  const mixShare = () => { const v = num('mix-limit', 1, 100, 0); return v ? v / 100 : Infinity; };
   function mixCandidates(stock) {
-    const share = num('mix-share', 1, 100, 10) / 100, buy = $('mix-buy').checked, keep = 1 - M.AH_CUT;
+    const share = mixShare(), buy = $('mix-buy').checked, keep = 1 - M.AH_CUT;
     // limit는 여러 방식이 함께 나눠 쓰는 한도다. 물약마다 만들 수 있는 횟수와, 재료마다 경매장에서 살 수 있는 양이 들어간다.
     const list = [], limit = {};
     for (const r of priced()) {
@@ -539,7 +541,9 @@
       if (listed < 10 || !sale || skipped.has(spell) || planSkip.has(spell)) continue;
       const have = r.reagents.filter((x) => stock[x.id] > 0), rest = r.reagents.filter((x) => !(stock[x.id] > 0));
       if (!have.length || (!buy && rest.some((x) => MATS[x.id]))) continue;
-      const made = (r.result.qtyMin + r.result.qtyMax) / 2 || 1, cap = Math.max(1, Math.floor((listed * share) / made));
+      const made = (r.result.qtyMin + r.result.qtyMax) / 2 || 1, cap = share === Infinity
+        // 제한이 없어도 캔 약초를 적어도 한 가지는 쓰므로, 만들 수 있는 횟수는 이보다 많을 수 없다
+        ? have.reduce((s, x) => s + Math.floor(stock[x.id] / x.qty), 0) : Math.max(1, Math.floor((listed * share) / made));
       const time = (window.HERB_CAST[spell] || 3) / 3600; // 1회 제조 시간(시간 단위)
       limit[`cap${spell}`] = cap;
       // 캔 약초를 모두 쓰는 방식과, 그중 일부는 사서 채우는 방식을 따로 후보로 둔다. 적어도 한 가지는 캔 것을 쓴다.
@@ -556,7 +560,7 @@
     }
     return { list, limit };
   }
-  const buyable = (id, share) => Math.floor((state.prices[id]?.quantity || 0) * share);
+  const buyable = (id, share) => Math.floor((state.prices[id]?.quantity || 0) * Math.min(1, share));
 
   function drawMix() {
     const own = $('mix-source').value === 'own';
@@ -606,7 +610,7 @@
   /* 물약 재료 가운데 약초 하나만 한 시간 캐고 나머지는 사서 만든다. 만들고 남은 약초는 그냥 판다.
      cut은 만든 물약 수, sell은 약초만 팔 때, week와 now는 7일 시세와 지금 시세로 만든 시간당 금액이다. */
   function soloPlans() {
-    const share = num('mix-share', 1, 100, 10) / 100, keep = 1 - M.AH_CUT, zones = soloZones(), out = [];
+    const share = mixShare(), keep = 1 - M.AH_CUT, zones = soloZones(), out = [];
     const nowOf = (id) => { const p = state.prices[id]; return mine()[id] ?? (p ? (p.quantity >= 10 ? p.minBuyout : p.median) ?? p.minBuyout : null) ?? 0; };
     for (const r of priced()) {
       const listed = r.resultListed || 0, made = (r.result.qtyMin + r.result.qtyMax) / 2 || 1, cast = (window.HERB_CAST[r.recipe.spellId] || 3) / 3600;
@@ -785,7 +789,7 @@
   }
   $('adv-toggle').onclick = () => $('adv-toggle').setAttribute('aria-expanded', $('adv').classList.toggle('open'));
   showAdv();
-  const MIX = ['mix-source', 'mix-hours', 'mix-share', 'mix-buy'], mixSaved = store.get('mix', {});
+  const MIX = ['mix-source', 'mix-hours', 'mix-limit', 'mix-buy'], mixSaved = store.get('mix', {});
   for (const f of MIX) {
     const k = f === 'mix-buy' ? 'checked' : 'value';
     if (f in mixSaved) $(f)[k] = mixSaved[f];
