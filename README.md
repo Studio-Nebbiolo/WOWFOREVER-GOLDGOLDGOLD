@@ -9,7 +9,8 @@
 ## 파일
 
 - `index.html`, `style.css`, `app.js`: 화면과 시세 불러오기
-- `model.js`: 수익 계산식
+- `model.js`: 수익 계산식과 캘 약초 고르기
+- `route.js`: 약초 지점을 모두 도는 짧은 동선 찾기 (`node route.test.js`로 검증)
 - `planner.js`: 캔 약초를 여러 물약에 나눠 쓰는 최적 조합 계산 (`node planner.test.js`로 검증)
 - `worldmap.js`: 확대·축소되는 전체 지도
 - `recipes.js`: 도안 얻는 방법

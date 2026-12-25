@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>약초 수익 계산기 - 와우 포에버 한국 PvP</title>
-<link rel="stylesheet" href="style.css?v=cc0791b4b">
+<link rel="stylesheet" href="style.css?v=cc0791b4">
 </head>
 <body>
 <header class="top">
@@ -24,6 +24,7 @@
 
 <section class="settings" aria-label="계산 조건">
   <label>약초채집 숙련도 <input id="skill" type="number" min="1" max="315" value="300"></label>
+  <label>연금술 숙련도 <input id="alch-skill" type="number" min="1" max="315" value="300"></label>
   <label>캐릭터 레벨 <input id="level" type="number" min="1" max="60" value="60"></label>
   <label>이동 속도
     <select id="mount">
@@ -38,7 +39,7 @@
   <label>지형 우회 <span><input id="detour" type="number" min="0" max="100" step="5" value="20"> %</span></label>
   <label>판매가 기준
     <select id="basis">
-      <option value="median7d" selected>7일 중간값</option>
+      <option value="median7d" selected>7일 중간값(최저가 이하)</option>
       <option value="minBuyout">지금 최저가</option>
       <option value="median">지금 중간값</option>
     </select>
@@ -137,25 +138,26 @@
   <h2>계산 방법과 한계</h2>
   <ul>
     <li>실측이 아니라 추정입니다. 생성 지점, 동시 생성 수, 재생성 시간(5분, 검은 연꽃 1시간)은 클래식 월드 데이터이며 포에버에서 바뀌었을 수 있습니다.</li>
-    <li>약초를 캐면 재생성 시간이 지난 뒤 같은 묶음의 무작위 지점에 다시 나온다고 보고, 고른 약초의 지점을 한 바퀴 도는 동선으로 시간당 채집 횟수를 구합니다.</li>
+    <li>약초를 캐면 재생성 시간이 지난 뒤 같은 묶음의 무작위 지점에 다시 나온다고 보고, 고른 약초의 지점을 한 바퀴 도는 짧은 동선을 찾아 시간당 채집 횟수를 구합니다. 캘 약초는 하나씩 빼고 더해 보며 시간당 수익이 가장 큰 조합으로 고릅니다. 둘 다 근사 해라 완벽한 최적은 아닙니다.</li>
     <li>채집 1회에 평균 4개(2~6개)로 계산합니다. 2026년 12월 17일 핫픽스로 두 배가 된 수치입니다. 검은 연꽃은 1개, 고급 약초에서 덤으로 나오는 검은 연꽃은 2%(공지 1~3%)로 잡았습니다.</li>
     <li>탈것 소환 3초는 캘 때마다 더하고, 도보일 때는 뺍니다. 채집당 12초는 채집 시전 5초에 내리기, 다가가기, 줍기, 가벼운 전투를 7초로 어림한 값입니다. 본인 속도와 다르면 직접 고치세요.</li>
     <li>희귀 재료는 공식 확률이 없어 추정치입니다. <a href="https://bootybaybroker.com/forever/gold-farms">Booty Bay Broker</a>가 플레이어 기록으로 집계한 시간당 개수를 채집 1회당으로 바꿔 주름진 이끼 6%, 장미갓 8%, 가시덩굴 13%로 잡았습니다. 자료마다 차이가 커서(이끼는 0.2~10%) 실제와 크게 다를 수 있고, 위에서 끌 수 있습니다.</li>
-    <li>시세는 플레이어가 애드온으로 올린 스캔이라 몇 시간에서 며칠 늦을 수 있고, 스캔마다 값이 크게 다르기도 합니다. 그래서 약초는 7일 중간값을 기본으로 씁니다. 팔기 전에 게임 안 가격을 확인하고, 다르면 시세 칸을 고치세요.</li>
+    <li>시세는 플레이어가 애드온으로 올린 스캔이라 몇 시간에서 며칠 늦을 수 있고, 스캔마다 값이 크게 다르기도 합니다. 그래서 7일 중간값을 기본으로 쓰되, 지금 최저가가 더 싸면 최저가로 계산합니다. 7일이나 30일 중간값보다 크게 오른 약초에는 "급등" 표시가 붙습니다. 팔기 전에 게임 안 가격을 확인하고, 다르면 시세 칸을 고치세요.</li>
     <li>지도에 찍힌 지점이 모두 차 있는 것은 아닙니다. 약초마다 동시에 뜨는 개수가 정해져 있고, 캐면 같은 묶음의 다른 지점에 다시 나옵니다. 표의 "동시에 뜨는 곳"이 그 수이며 계산에 들어가 있습니다.</li>
     <li>"물약으로 팔 때" 순위는 약초로 팔 때 가장 좋은 동선에서 한 시간 캔 약초를 최적 조합으로 만들어 판 금액을 채집과 제조 시간을 합쳐 시간당으로 나눈 값입니다. 병을 포함한 재료비와 수수료는 뺐습니다. 제조 시간은 물약 3~5초, 영약과 변환 25초입니다. 경매장과 상인을 오가는 시간은 넣지 않았습니다.</li>
-    <li>한국 서버는 하루 판매량 자료가 없어, 최적 조합은 물약마다 경매장 등록 수의 10%까지만 만드는 것으로 제한합니다. 물약 값은 위에서 고른 기준과 지금 최저가 중 낮은 쪽을, 사는 재료는 높은 쪽을 씁니다. 약초 값은 고른 기준 그대로입니다.</li>
+    <li>한국 서버는 하루 판매량 자료가 없어, 최적 조합은 물약마다 경매장 등록 수의 10%까지만 만드는 것으로 제한합니다. 물약 값은 위에서 고른 기준과 지금 최저가 중 낮은 쪽을, 사는 재료는 높은 쪽을 씁니다. 위에 넣은 연금술 숙련도로 못 만드는 물약은 빠집니다.</li>
     <li>한 번에 많이 올리면 가격이 떨어집니다. 등록 보증금과 유찰도 계산에 없습니다.</li>
   </ul>
   <p class="credit">시세: <a id="ahl" href="https://ahledger.com/">Prices from AHledger</a>. 약초 좌표: <a href="https://metabot.gg/ko_KR/wow-forever/map/farming">MetaBot.GG 약초·광석 지도</a>. 도안: <a href="https://metabot.gg/ko_KR/wow-forever/professions/alchemy">MetaBot.GG 연금술</a>, <a href="https://wow.gg/ko/professions/forever/alchemy">wow.gg</a>, <a href="https://www.method.gg/wow-forever/all-alchemy-recipes-and-best-alchemy-consumables-in-wow-forever">Method</a>. 아이콘 이름, 시전 시간, 물약 효과: <a href="https://www.wowhead.com/forever">Wowhead</a>. Blizzard Entertainment와 무관한 개인용 도구입니다.</p>
 </section>
 
-<script src="data.js?v=c9815270b"></script>
-<script src="model.js?v=71e1ecd6b"></script>
-<script src="worldmap.js?v=edc4fe47b"></script>
-<script src="items.js?v=b956ee97b"></script>
-<script src="recipes.js?v=8ccb360ab"></script>
-<script src="planner.js?v=752a1598b"></script>
-<script src="app.js?v=cc5eabdbb"></script>
+<script src="data.js?v=c9815270"></script>
+<script src="route.js?v=b8d03352"></script>
+<script src="model.js?v=f16a8fa1"></script>
+<script src="worldmap.js?v=edc4fe47"></script>
+<script src="items.js?v=b956ee97"></script>
+<script src="recipes.js?v=8ccb360a"></script>
+<script src="planner.js?v=752a1598"></script>
+<script src="app.js?v=3fcb61d7"></script>
 </body>
 </html>

@@ -11,7 +11,7 @@
     get(k, f) { try { return JSON.parse(localStorage.getItem('herbcalc.' + k)) ?? f; } catch { return f; } },
     set(k, v) { try { localStorage.setItem('herbcalc.' + k, JSON.stringify(v)); } catch { /* 저장 불가 환경 */ } },
   };
-  const FIELDS = ['skill', 'level', 'mount', 'summon', 'gather', 'competition', 'detour', 'basis', 'kelp', 'rare'];
+  const FIELDS = ['skill', 'alch-skill', 'level', 'mount', 'summon', 'gather', 'competition', 'detour', 'basis', 'kelp', 'rare'];
   const prop = (f) => ($(f).type === 'checkbox' ? 'checked' : 'value');
   const saved = store.get('settings', {});
   // 예전에는 채집당 시간에 탈것 소환이 들어 있었으므로 저장된 값에서 그만큼 뺀다.
@@ -73,10 +73,17 @@
   const price = (id) => {
     if (mine()[id] != null) return mine()[id];
     const p = state.prices[id];
-    return p ? p[$('basis').value] ?? p.median ?? p.minBuyout : null;
+    if (!p) return null;
+    const basis = $('basis').value, v = p[basis] ?? p.median ?? p.minBuyout;
+    // 7일 중간값이 지금 최저가보다 높으면 그 값에는 팔리지 않으므로 최저가로 본다.
+    return basis === 'median7d' && p.minBuyout != null ? Math.min(v, p.minBuyout) : v;
   };
-  // 지금 최저가가 7일 중간값보다 40% 넘게 비싸면 일시적 급등으로 본다.
-  const spike = (id) => { const p = state.prices[id]; return !!(p && p.median7d && p.minBuyout > p.median7d * 1.4); };
+  // 지금 최저가가 7일 중간값보다 40% 넘게 비싸거나, 계산에 쓰는 값이 30일 중간값의 두 배를 넘으면 급등으로 본다.
+  const spike = (id) => {
+    const p = state.prices[id];
+    if (!p || mine()[id] != null || !((p.median7d && p.minBuyout > p.median7d * 1.4) || (p.median30d && price(id) > p.median30d * 2))) return null;
+    return `지금 최저가 ${money(p.minBuyout)}, 7일 중간값 ${p.median7d ? money(p.median7d) : '없음'}, 30일 중간값 ${p.median30d ? money(p.median30d) : '없음'}. 값이 곧 떨어질 수 있습니다.`;
+  };
   // 캘 때마다 내렸다가 다시 타므로 탈것을 고르면 소환 시간을 채집마다 더한다.
   const options = () => ({
     mount: +$('mount').value, gather: num('gather', 1, 600, 12) + (+$('mount').value > 1 ? num('summon', 0, 60, 3) : 0), rare: $('rare').checked,
@@ -97,8 +104,8 @@
     if (head[0] !== 'AHL1') throw new Error('시세 형식이 바뀌어 읽을 수 없습니다');
     const prices = {};
     for (const line of lines.slice(1)) {
-      const [id, median, minBuyout, quantity, median7d] = line.split(':').map((x) => (x === '' ? null : +x));
-      if (id) prices[id] = { median, minBuyout, quantity, median7d };
+      const [id, median, minBuyout, quantity, median7d, median30d] = line.split(':').map((x) => (x === '' ? null : +x));
+      if (id) prices[id] = { median, minBuyout, quantity, median7d, median30d };
     }
     return { prices, asOf: +head[2] * 1000 };
   }
@@ -121,7 +128,7 @@
     ]);
     if (id !== state.loadId) return; // 그사이 진영을 바꿨다
     if (table.status === 'rejected') {
-      if (hit) apply(hit); else apply({ prices: {}, recipes: [], asOf: null });
+      if (!await apply(hit || { prices: {}, recipes: [], asOf: null })) return;
       const why = table.reason instanceof TypeError ? '인터넷 연결을 확인하세요' : table.reason.message;
       return status(`시세를 불러오지 못했습니다. ${why}.`, true);
     }
@@ -129,12 +136,31 @@
     const ok = craft.status === 'fulfilled';
     const entry = { at: Date.now(), prices, asOf, recipes: ok ? craft.value.recipes : [], page: ok && craft.value.attribution?.url };
     if (ok) state.cache[f] = entry;
-    apply(entry);
-    if (!ok) status('약초 시세는 받았지만 연금술 시세를 불러오지 못했습니다. 새로고침하세요.', true);
+    if (await apply(entry) && !ok) status('약초 시세는 받았지만 연금술 시세를 불러오지 못했습니다. 새로고침하세요.', true);
   }
 
-  function apply(e) {
+  // 동선은 한 번 짜면 모델이 기억한다. 처음에는 오래 걸리므로 조금씩 나눠 미리 짜서 화면이 멈추지 않게 한다.
+  const warmed = new Set();
+  async function warm(isCurrent) {
+    const f = state.faction;
+    if (warmed.has(f)) return;
+    let last = performance.now();
+    for (let i = 0; i < ZONES.length && isCurrent(); i++) {
+      M.best(ZONES[i], eligible(ZONES[i]), HERBS, price, options());
+      if (performance.now() - last < 40) continue;
+      status(`채집 동선을 계산하는 중 (${i + 1}/${ZONES.length})`);
+      await new Promise((r) => { setTimeout(r); });
+      last = performance.now();
+    }
+    if (isCurrent()) warmed.add(f);
+  }
+
+  // 화면까지 다 그렸으면 true, 그사이 다른 시세를 부르기 시작했으면 false
+  async function apply(e) {
+    const id = state.loadId, isCurrent = () => id === state.loadId;
     Object.assign(state, { prices: e.prices, recipes: e.recipes, asOf: e.asOf, manual: null });
+    await warm(isCurrent);
+    if (!isCurrent()) return false;
     if (e.page && /^https:\/\/ahledger\.com\//.test(e.page)) $('ahl').href = e.page;
     if (e.asOf) {
       const h = (Date.now() - new Date(e.asOf)) / 36e5;
@@ -142,6 +168,7 @@
       status(`경매장 스캔: ${age}` + (h > 48 ? '. 지금 가격과 다를 수 있습니다' : ''), h > 48);
     } else status('이 경매장의 시세가 없습니다', true);
     update();
+    return true;
   }
 
   function update() {
@@ -200,7 +227,7 @@
     }
     const { z } = hit, opt = options();
     let set = hit.r.herbs, r = hit.r;
-    if (state.manual) { set = state.manual; r = M.simulate(z, set, HERBS, price, opt, M.twoOpt(M.subset(z, set))); }
+    if (state.manual) { set = state.manual; r = M.simulate(z, set, HERBS, price, opt, M.shortest(z, set)); }
     const color = Object.fromEntries(Object.keys(z.herbs).map((h, i) => [h, COLORS[i % COLORS.length]]));
 
     $('zone-h').textContent = z.name;
@@ -222,7 +249,7 @@
       } });
       const dot = el('span', { className: 'dot' }); dot.style.background = color[h];
       return el('tr', { className: on ? '' : 'off' },
-        el('td', {}, el('label', {}, box, dot, icon(id), HERBS[h].name, spike(id) ? el('span', { className: 'spike', textContent: '급등', title: `지금 최저가 ${money(state.prices[id].minBuyout)}, 7일 중간값 ${money(state.prices[id].median7d)}` }) : null)),
+        el('td', {}, el('label', {}, box, dot, icon(id), HERBS[h].name, spike(id) ? el('span', { className: 'spike', textContent: '급등', title: spike(id) }) : null)),
         el('td', { className: 'n dim', textContent: `${z.herbs[h].pins.length}곳 중 ${z.herbs[h].up}곳` }),
         el('td', { className: 'n' }, priceInput(id, HERBS[h].name, p), ' 실버'),
         el('td', { className: 'n', textContent: on ? `${rows[h].qty < 10 ? rows[h].qty.toFixed(1) : Math.round(rows[h].qty)}개` : '-' }),
@@ -247,7 +274,9 @@
     const cost = r.reagents.reduce((s, x) => s + x.qty * (mine()[x.id] ?? x.price), 0);
     return { cost, gain: r.netValue - cost };
   }
-  const priced = () => state.recipes.filter((r) => r.netValue != null && r.cost != null && !r.unpriced?.length);
+  const skillOf = (r) => window.HERB_RECIPES[slugOf(r.result.name)]?.skill ?? r.recipe.skillRequired ?? 0;
+  // 시세가 있고 지금 연금술 숙련도로 만들 수 있는 제조법
+  const priced = () => state.recipes.filter((r) => skillOf(r) <= num('alch-skill', 1, 400, 300) && r.netValue != null && r.cost != null && !r.unpriced?.length);
 
   // 물약 조합: 캔 약초를 어떤 물약 몇 개에 나눠 쓰고 무엇을 그냥 팔지 정한다.
   const VIALS = new Set([3371, 3372, 8925, 18256]); // 병은 API가 준 구매가를 그대로 쓴다
@@ -400,7 +429,7 @@
   function showTip(img) {
     const id = +img.dataset.item, herb = HERBS[byId[id]], p = price(id);
     const recipe = state.recipes.find((r) => r.result.id === id), used = recipe ? null : state.recipes.flatMap((r) => r.reagents).find((x) => x.id === id);
-    const kind = herb ? `약초 · 약초채집 숙련도 ${herb.skill}` : MATS[id] ? '약초를 캘 때 나오는 재료' : recipe ? `연금술 숙련도 ${window.HERB_RECIPES[slugOf(recipe.result.name)]?.skill ?? recipe.recipe.skillRequired}` : '제작 재료';
+    const kind = herb ? `약초 · 약초채집 숙련도 ${herb.skill}` : MATS[id] ? '약초를 캘 때 나오는 재료' : recipe ? `연금술 숙련도 ${skillOf(recipe)}` : '제작 재료';
     tip.replaceChildren(
       el('img', { src: img.src, alt: '', width: 40, height: 40, referrerPolicy: 'no-referrer' }),
       el('div', {}, el('strong', { textContent: MATS[id] || kor((recipe?.result || used)?.name || '') }), el('div', { className: 'dim', textContent: kind }),

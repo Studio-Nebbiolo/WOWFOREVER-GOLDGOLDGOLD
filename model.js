@@ -1,5 +1,6 @@
 // 약초 채집 수익 모델. 브라우저와 Node 양쪽에서 쓴다.
 (function (root) {
+  const { route } = typeof module !== 'undefined' ? require('./route.js') : root.HerbRoute;
   const ASPECT = 2 / 3; // 지역 지도 높이/너비
   const BASE_SPEED = 7; // 도보 이동 속도(미터/초)
   const AH_CUT = 0.05;
@@ -43,23 +44,13 @@
     });
   }
 
-  function twoOpt(p) {
-    const n = p.length;
-    if (n < 4) return p;
-    p = p.slice();
-    for (let round = 0, better = true; better && round < 8; round++) {
-      better = false;
-      for (let i = 0; i < n - 1; i++) {
-        for (let j = i + 2; j < n - (i === 0 ? 1 : 0); j++) {
-          const a = p[i], b = p[i + 1], c = p[j], e = p[(j + 1) % n];
-          if (d(a, c) + d(b, e) < d(a, b) + d(c, e) - 1e-9) {
-            for (let l = i + 1, r = j; l < r; l++, r--) { const t = p[l]; p[l] = p[r]; p[r] = t; }
-            better = true;
-          }
-        }
-      }
-    }
-    return p;
+  // 고른 약초의 지점을 모두 도는 짧은 동선. 가격이나 속도와는 상관없으므로 지역과 약초 조합별로 기억해 둔다.
+  const routes = new WeakMap();
+  function shortest(zone, herbs) {
+    if (!routes.has(zone)) routes.set(zone, new Map());
+    const seen = routes.get(zone), key = [...herbs].sort().join();
+    if (!seen.has(key)) seen.set(key, route(subset(zone, herbs), d, 150));
+    return seen.get(key);
   }
 
   // 채집 1회의 경매장 수령액(코퍼, 수수료 5% 제외 후)
@@ -97,11 +88,9 @@
     return { gold, nodes, lap: T, metres, rows, path };
   }
 
-  // 전부 캐는 것에서 시작해, 빼면 시간당 수익이 오르는 약초를 하나씩 뺀다.
-  function best(zone, eligible, HERBS, price, opt) {
-    let set = new Set(eligible);
-    if (!set.size) return null;
-    let cur = simulate(zone, set, HERBS, price, opt);
+  // 전부 캐는 것에서 시작해, 빼면 시간당 수익이 오르는 약초를 하나씩 뺀다. 동선을 다듬지 않은 빠른 어림이다.
+  function trim(zone, eligible, HERBS, price, opt) {
+    let set = new Set(eligible), cur = simulate(zone, set, HERBS, price, opt);
     while (set.size > 1) {
       let top = null;
       for (const h of set) {
@@ -112,7 +101,47 @@
       if (!top) break;
       set = top.s; cur = top.r;
     }
-    return { herbs: set, ...simulate(zone, set, HERBS, price, opt, twoOpt(cur.path)) };
+    return set;
+  }
+
+  // 동선 path에 지점들을 하나씩, 가장 덜 돌아가는 자리에 끼운다.
+  function insert(path, pins) {
+    const p = path.slice();
+    for (const q of pins) {
+      let at = p.length, least = Infinity;
+      for (let i = 0; i < p.length; i++) {
+        const b = p[(i + 1) % p.length], more = d(p[i], q) + d(q, b) - d(p[i], b);
+        if (more < least) { least = more; at = i + 1; }
+      }
+      p.splice(at, 0, q);
+    }
+    return p;
+  }
+
+  /* 캘 약초를 고른다. 어림으로 고른 조합과 가장 값나가는 약초 하나, 두 곳에서 시작해 약초를 하나씩 빼거나 더해 본다.
+     후보는 지금 동선을 고쳐 어림한 수익으로 추리고, 동선을 새로 짜서 정말 오를 때만 받아들인다. */
+  function best(zone, eligible, HERBS, price, opt) {
+    if (!eligible.length) return null;
+    const run = (set) => ({ herbs: set, ...simulate(zone, set, HERBS, price, opt, shortest(zone, set)) });
+    const value = (h) => nodeValue(h, HERBS[h], price, opt.rare);
+    const richest = eligible.reduce((a, b) => (value(b) > value(a) ? b : a));
+    let top = null;
+    for (const start of [trim(zone, eligible, HERBS, price, opt), new Set([richest])]) {
+      let cur = run(start);
+      for (let turn = 0; turn < 12; turn++) {
+        const tries = eligible.filter((h) => cur.herbs.size > 1 || !cur.herbs.has(h)).map((h) => {
+          const set = new Set(cur.herbs), had = set.delete(h);
+          if (!had) set.add(h);
+          const path = had ? cur.path.filter((p) => p[2] !== h) : insert(cur.path, zone.herbs[h].pins.map(([x, y]) => [x, y, h]));
+          return { set, gold: simulate(zone, set, HERBS, price, opt, path).gold };
+        }).sort((a, b) => b.gold - a.gold).slice(0, 2);
+        const up = tries.filter((t) => t.gold > cur.gold * 0.97).map((t) => run(t.set)).find((r) => r.gold > cur.gold + 1e-6);
+        if (!up) break;
+        cur = up;
+      }
+      if (!top || cur.gold > top.gold) top = cur;
+    }
+    return top;
   }
 
   // 채집 결과를 아이템 id별 수량으로 바꾼다(함께 나오는 재료와 덤 검은 연꽃 포함).
@@ -134,6 +163,6 @@
     return q;
   }
 
-  const api = { haul, rareCount, simulate, best, subset, twoOpt, tourLength, nodeValue, AH_CUT, PER_NODE };
+  const api = { haul, rareCount, simulate, best, shortest, tourLength, nodeValue, AH_CUT, PER_NODE };
   if (typeof module !== 'undefined') module.exports = api; else root.HerbModel = api;
 })(typeof window === 'undefined' ? globalThis : window);
