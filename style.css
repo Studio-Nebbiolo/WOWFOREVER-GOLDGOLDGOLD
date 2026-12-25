@@ -206,7 +206,7 @@ footer.credit { margin-top: 24px; }
 [data-tab=enchant] .hero { background-image: url(img/hero-enchant.webp); }
 [data-tab=craft] .hero { background-image: url(img/hero-craft.webp); }
 [data-tab=fish] .hero { background-image: url(img/hero-fish.webp); }
-[data-tab=aid] .hero { background-image: url(img/hero-aid.webp); }
+[data-tab=aid] .hero { background-image: url(img/hero-aid.webp?v=2); }
 [data-tab=trade] .hero { background-image: url(img/hero-trade.webp); }
 .top .sub, .top .region, .status { color: var(--ink); text-shadow: 0 1px 6px #000; }
 .top .status .warn { color: #ffc2b5; }
