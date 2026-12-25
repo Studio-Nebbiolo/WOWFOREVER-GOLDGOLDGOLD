@@ -1,12 +1,17 @@
 <!DOCTYPE html>
-<html lang="ko">
+<html lang="ko" data-side="alliance" data-tab="all">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>와우 포에버 수익 계산기 - 한국 PvP 서버</title>
-<link rel="stylesheet" href="style.css?v=36720bfcb">
+<meta name="theme-color" content="#0c121b">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hahmlet:wght@600;800&display=swap">
+<link rel="stylesheet" href="style.css?v=0cdd0118">
 </head>
 <body>
+<div class="hero" aria-hidden="true"></div>
 <header class="top">
   <div>
     <h1>와우 포에버 수익 계산기</h1>
@@ -24,14 +29,14 @@
 </header>
 
 <nav class="tabs" role="tablist" aria-label="돈 버는 방법">
-  <button type="button" role="tab" id="t-all" data-tab="all" aria-controls="p-all">한눈에 비교</button>
-  <button type="button" role="tab" id="t-herb" data-tab="herb" aria-controls="p-herb">약초·연금술</button>
-  <button type="button" role="tab" id="t-ore" data-tab="ore" aria-controls="p-ore">채광</button>
-  <button type="button" role="tab" id="t-dungeon" data-tab="dungeon" aria-controls="p-dungeon">던전</button>
-  <button type="button" role="tab" id="t-hunt" data-tab="hunt" aria-controls="p-hunt">무두질·사냥</button>
-  <button type="button" role="tab" id="t-enchant" data-tab="enchant" aria-controls="p-enchant">마법부여</button>
-  <button type="button" role="tab" id="t-craft" data-tab="craft" aria-controls="p-craft">제작</button>
-  <button type="button" role="tab" id="t-trade" data-tab="trade" aria-controls="p-trade">거래·퀘스트</button>
+  <button type="button" role="tab" id="t-all" data-tab="all" data-pic="inv_misc_coin_02" aria-controls="p-all">한눈에 비교</button>
+  <button type="button" role="tab" id="t-herb" data-tab="herb" data-pic="trade_herbalism" aria-controls="p-herb">약초·연금술</button>
+  <button type="button" role="tab" id="t-ore" data-tab="ore" data-pic="inv_pick_02" aria-controls="p-ore">채광</button>
+  <button type="button" role="tab" id="t-dungeon" data-tab="dungeon" data-pic="inv_misc_key_13" aria-controls="p-dungeon">던전</button>
+  <button type="button" role="tab" id="t-hunt" data-tab="hunt" data-pic="inv_misc_pelt_wolf_01" aria-controls="p-hunt">무두질·사냥</button>
+  <button type="button" role="tab" id="t-enchant" data-tab="enchant" data-pic="trade_engraving" aria-controls="p-enchant">마법부여</button>
+  <button type="button" role="tab" id="t-craft" data-tab="craft" data-pic="trade_blacksmithing" aria-controls="p-craft">제작</button>
+  <button type="button" role="tab" id="t-trade" data-tab="trade" data-pic="inv_letter_15" aria-controls="p-trade">거래·퀘스트</button>
 </nav>
 
 <section class="settings" aria-label="계산 조건">
@@ -66,7 +71,7 @@
 <div id="p-herb" role="tabpanel" aria-labelledby="t-herb">
 <main>
   <section class="rank" aria-labelledby="rank-h">
-    <h2 id="rank-h">지역별 예상 수익 <small>시간당, 수수료 제외 후</small></h2>
+    <h2 id="rank-h" data-pic="trade_herbalism">지역별 예상 수익 <small>시간당, 수수료 제외 후</small></h2>
     <div class="seg sort" role="group" aria-label="순위 기준">
       <button type="button" data-sort="herb">약초로 팔 때</button>
       <button type="button" data-sort="potion">물약으로 팔 때</button>
@@ -109,7 +114,7 @@
 </main>
 
 <section class="block" aria-labelledby="mix-title">
-  <h2 id="mix-title">캔 약초의 최적 조합</h2>
+  <h2 id="mix-title" data-pic="trade_alchemy">캔 약초의 최적 조합</h2>
   <p class="note">약초를 그냥 파는 것보다 이득일 때만 물약에 나눠 씁니다. 못 만드는 물약은 '빼기'를 누르면 나머지로 다시 계산합니다.</p>
   <p class="note">물약 이름 아래에 효과와 도안 얻는 방법이 나오고, 이름을 누르면 Wowhead 한국어 페이지가 열립니다. 상인의 호의는 '잘못 놓인 보급품' 상자를 채워 같은 교역 야영지에 납품하면 받고, 평판도 함께 오릅니다. '클래식 자료' 표시는 포에버에서 아직 확인되지 않은 정보입니다.</p>
   <div class="mix-opts">
@@ -134,7 +139,7 @@
 </section>
 
 <section class="block" aria-labelledby="hyjal-h">
-  <h2 id="hyjal-h">하이잘 산 신규 약초</h2>
+  <h2 id="hyjal-h" data-pic="inv_misc_herb_dreamfoil">하이잘 산 신규 약초</h2>
   <p class="note">공개된 좌표가 없어 자동 계산에서 빠져 있습니다. 한 시간 동안 캔 개수를 넣으면 수익을 계산합니다.</p>
   <div class="hyjal" id="hyjal"></div>
   <p>시간당 <strong id="hyjal-gold" class="gold">0골드</strong></p>
@@ -142,7 +147,7 @@
 
 <section class="block" aria-labelledby="alch-h">
   <div class="herb-head">
-    <h2 id="alch-h">연금술 제작 수익</h2>
+    <h2 id="alch-h" data-pic="inv_potion_54">연금술 제작 수익</h2>
     <div class="filters">
       <label class="check"><input id="herb-only" type="checkbox" checked> 약초가 들어가는 것만</label>
       <label class="check"><input id="liquid" type="checkbox" checked> 등록 10개 이상만</label>
@@ -177,15 +182,16 @@
 
 <div id="p-all" role="tabpanel" aria-labelledby="t-all" hidden>
 <section class="block" aria-labelledby="all-h">
-  <h2 id="all-h">시간당 얼마나 버나</h2>
+  <h2 id="all-h" data-pic="inv_misc_coin_02">시간당 얼마나 버나</h2>
   <p class="note">'<span data-region>한국</span> 시세'는 지금 경매장 값으로 계산한 추정치이고, '해외 기록'은 해외 서버 플레이어가 올린 금액입니다. 서버 시세, 직업, 장비에 따라 크게 달라지니 순위보다 범위를 보세요.</p>
+  <ol id="podium" class="podium"></ol>
   <div class="scroll"><table id="all" class="cards">
     <thead><tr><th>방법</th><th class="n">시간당</th><th>필요한 것</th><th>근거</th><th></th></tr></thead>
     <tbody></tbody>
   </table></div>
 </section>
 <section class="block" aria-labelledby="cd-h">
-  <h2 id="cd-h">기다렸다 한 번씩 만드는 것</h2>
+  <h2 id="cd-h" data-pic="inv_misc_pocketwatch_01">기다렸다 한 번씩 만드는 것</h2>
   <p class="note">재사용 대기시간이 있어 시간당으로 비교할 수 없습니다. 재료를 지금 최저가로 사서 만들어 팔 때 남는 돈이고, 부캐릭터를 늘리면 그만큼 더 벌립니다. 1주일은 쉬지 않고 만들었을 때입니다.</p>
   <div class="scroll"><table id="cd" class="cards">
     <thead><tr><th>제작</th><th class="n">1회 이익</th><th class="n">1주일</th><th class="n">대기시간</th><th class="n">등록 수</th></tr></thead>
@@ -193,24 +199,24 @@
   </table></div>
 </section>
 <section class="block" aria-labelledby="once-h">
-  <h2 id="once-h">시간당으로 비교할 수 없는 것</h2>
-  <dl id="once" class="prof"></dl>
+  <h2 id="once-h" data-pic="inv_scroll_03">시간당으로 비교할 수 없는 것</h2>
+  <dl id="once" class="prof grid"></dl>
 </section>
 <section class="block" aria-labelledby="prof-h">
-  <h2 id="prof-h">전문기술별 요약</h2>
-  <dl id="prof" class="prof"></dl>
+  <h2 id="prof-h" data-pic="inv_misc_book_09">전문기술별 요약</h2>
+  <dl id="prof" class="prof grid"></dl>
 </section>
 <section class="block" aria-labelledby="lv-h">
-  <h2 id="lv-h">60레벨이 되기 전</h2>
+  <h2 id="lv-h" data-pic="ability_warrior_warcry">60레벨이 되기 전</h2>
   <p class="note">해외 기록입니다.</p>
-  <dl id="levels" class="prof"></dl>
+  <dl id="levels" class="prof grid"></dl>
 </section>
 </div>
 
 <div id="p-ore" role="tabpanel" aria-labelledby="t-ore" hidden>
 <div class="split">
   <section class="rank" aria-labelledby="ore-rank-h">
-    <h2 id="ore-rank-h">지역별 예상 수익 <small>시간당, 수수료 제외 후</small></h2>
+    <h2 id="ore-rank-h" data-pic="inv_pick_02">지역별 예상 수익 <small>시간당, 수수료 제외 후</small></h2>
     <label class="ore-skill">채광 숙련도 <input id="ore-skill" type="number" min="1" max="315" value="300"></label>
     <ol id="ore-rank"></ol>
   </section>
@@ -255,7 +261,8 @@
 
 <div id="p-dungeon" role="tabpanel" aria-labelledby="t-dungeon" hidden>
 <section class="block" aria-labelledby="zf-h">
-  <h2 id="zf-h">줄파락 솔로, 우두머리만 잡기</h2>
+  <img class="banner" src="img/dg-zulfarrak.webp" alt="" width="640" height="244">
+  <h2 id="zf-h" data-pic="inv_misc_head_troll_01">줄파락 솔로, 우두머리만 잡기</h2>
   <p class="note">우두머리가 주는 파란 아이템을 상점에 파는 금액입니다. 상점가는 어느 나라 서버나 같습니다. 일반 몬스터 전리품과 희귀 몬스터는 뺐습니다.</p>
   <div class="zf-top">
     <label>한 시간에 도는 횟수 <select id="zf-runs"><option>1</option><option>2</option><option>3</option><option>4</option><option selected>5</option></select></label>
@@ -282,9 +289,9 @@
   <p class="credit">드롭률과 상점가: <a href="https://timesaver.gg/blog/wow-forever-zul-farrak-gold-farm">Timesaver 줄파락 분석</a>(12/25, Wowhead 처치 기록 우두머리당 6,784~14,087회)</p>
 </section>
 <section class="block" aria-labelledby="dg-h">
-  <h2 id="dg-h">다른 솔로 던전</h2>
+  <h2 id="dg-h" data-pic="inv_misc_key_13">다른 솔로 던전</h2>
   <p class="note">해외 서버 60레벨 플레이어의 시간당 기록입니다. 12월 1일부터 50레벨 이상 던전 몬스터의 피해가 10% 늘었습니다.</p>
-  <div class="scroll"><table id="dungeons" class="cards">
+  <div class="scroll"><table id="dungeons" class="cards gallery">
     <thead><tr><th>던전</th><th class="n">시간당</th><th>직업</th><th>근거</th></tr></thead>
     <tbody></tbody>
   </table></div>
@@ -294,30 +301,30 @@
 
 <div id="p-hunt" role="tabpanel" aria-labelledby="t-hunt" hidden>
 <section class="block" aria-labelledby="skin-h">
-  <h2 id="skin-h">무두질</h2>
+  <h2 id="skin-h" data-pic="inv_misc_pelt_wolf_01">무두질</h2>
   <p class="note">'<span data-region>한국</span> 시세로'는 해외에서 잰 사냥 속도와 드롭률에 지금 <span data-region>한국</span> 시세를 넣은 추정치입니다. 주재료가 아닌 수입은 해외 값 그대로입니다.</p>
   <div class="scroll"><table id="skin" class="cards"><thead><tr><th>사냥감</th><th class="n"><span data-region>한국</span> 시세로</th><th class="n">해외 기록</th><th>필요한 것</th><th>주재료와 근거</th></tr></thead><tbody></tbody></table></div>
 </section>
 <section class="block" aria-labelledby="mob-h">
-  <h2 id="mob-h">야외 사냥</h2>
+  <h2 id="mob-h" data-pic="inv_sword_04">야외 사냥</h2>
   <p class="note">12월 1일부터 야외 몬스터의 피해가 20% 늘어, 그 전 기록은 지금보다 높을 수 있습니다.</p>
   <div class="scroll"><table id="mob" class="cards"><thead><tr><th>사냥감</th><th class="n"><span data-region>한국</span> 시세로</th><th class="n">해외 기록</th><th>필요한 것</th><th>주재료와 근거</th></tr></thead><tbody></tbody></table></div>
 </section>
 <section class="block" aria-labelledby="fish-h">
-  <h2 id="fish-h">낚시</h2>
+  <h2 id="fish-h" data-pic="trade_fishing">낚시</h2>
   <div class="scroll"><table id="fish" class="cards"><thead><tr><th>장소</th><th class="n"><span data-region>한국</span> 시세로</th><th class="n">해외 기록</th><th>필요한 것</th><th>주재료와 근거</th></tr></thead><tbody></tbody></table></div>
 </section>
 </div>
 
 <div id="p-enchant" role="tabpanel" aria-labelledby="t-enchant" hidden>
 <section class="block" aria-labelledby="em-h">
-  <h2 id="em-h">마법부여 재료 시세</h2>
+  <h2 id="em-h" data-pic="inv_enchant_disenchant">마법부여 재료 시세</h2>
   <p class="note">마법부여로 시간당 얼마를 버는지 잰 기록은 찾지 못했습니다. 장비에 거는 마법부여는 경매장에 올릴 수 없어서, 돈은 주로 필요 없는 장비를 마력 추출해 재료를 팔아 법니다.</p>
   <div class="scroll"><table id="mats" class="cards"><thead><tr><th>재료</th><th class="n">지금 최저가</th><th class="n">7일 중간값</th><th class="n">30일 중간값</th><th class="n">등록 수</th></tr></thead><tbody></tbody></table></div>
   <p id="enchant-tip" class="note"></p>
 </section>
 <section class="block" aria-labelledby="enchant-h">
-  <h2 id="enchant-h">만들어 파는 것</h2>
+  <h2 id="enchant-h" data-pic="trade_engraving">만들어 파는 것</h2>
   <div class="mix-opts"><label class="check"><input id="enchant-liquid" type="checkbox" checked> 등록 10개 이상만</label></div>
   <p id="enchant-state" class="note" role="status"></p>
   <div class="scroll"><table id="enchant" class="cards"><thead><tr><th>제작품</th><th>재료</th><th class="n">재료비</th><th class="n">판매 수령액</th><th class="n">이익</th><th class="n">이익률</th><th class="n">등록 수</th></tr></thead><tbody></tbody></table></div>
@@ -326,7 +333,7 @@
 
 <div id="p-craft" role="tabpanel" aria-labelledby="t-craft" hidden>
 <section class="block" aria-labelledby="craft-h">
-  <h2 id="craft-h">만들어 파는 전문기술</h2>
+  <h2 id="craft-h" data-pic="trade_blacksmithing">만들어 파는 전문기술</h2>
   <p class="note">재료를 모두 사서 한 번 만들어 팔 때 남는 돈입니다. 제작은 시간이 아니라 팔리는 양이 수입을 정하고, 하루 판매량은 한국처럼 자료가 없는 서버가 있어 시간당으로 바꾸지 않았습니다. 등록 수가 적은 물건은 호가만 높고 안 팔릴 수 있습니다.</p>
   <div class="mix-opts">
     <label>전문기술 <select id="craft-prof"></select></label>
@@ -342,7 +349,7 @@
 
 <div id="p-trade" role="tabpanel" aria-labelledby="t-trade" hidden>
 <section class="block" aria-labelledby="writ-h">
-  <h2 id="writ-h">장인의 계약서</h2>
+  <h2 id="writ-h" data-pic="inv_scroll_11">장인의 계약서</h2>
   <p class="note">계약서와 거기 적힌 물건을 경매장에서 사서 내고 골드를 받는 퀘스트입니다. 12월 8일부터 <b>계약서마다 캐릭터당 한 번만</b> 할 수 있습니다. 얼라이언스는 붉은마루 산맥 남서쪽 초소의 Marcy Baker, 호드는 불모의 땅 크로스로드 옆 Dokimi에게 냅니다.</p>
   <p class="note">보상은 매번 달라서 수습 최대 1골드, 숙련 최대 2골드 50실버, 전문 최대 6골드입니다. 표는 평균을 70실버, 1골드 87실버, 4골드 51실버로 추정해 계산합니다. 핫픽스 전 평균으로 어림한 값이라 몇 장 먼저 내 보고 맞는지 확인하세요.</p>
   <p id="writ-sum" class="note"></p>
@@ -352,13 +359,13 @@
   <p class="note" data-src="hf ab dw"></p>
 </section>
 <section class="block" aria-labelledby="flip-h">
-  <h2 id="flip-h">상인 물건 되팔기</h2>
+  <h2 id="flip-h" data-pic="inv_misc_coin_01">상인 물건 되팔기</h2>
   <p class="note">상인에게 사서 경매장에 올리면 남는 물건입니다. 상인 가격은 해외에서 11월 16일에 확인한 값이라 평판 할인이나 패치로 다를 수 있습니다. 도안은 하루에 몇 장 안 팔리니 한두 장만 사세요. 등록 수가 5개보다 적으면 호가일 뿐일 수 있습니다.</p>
   <div class="scroll"><table id="flips" class="cards"><thead><tr><th>물건</th><th>파는 곳</th><th class="n">상인 가격</th><th class="n">판매 수령액</th><th class="n">이익</th><th class="n">등록 수</th></tr></thead><tbody></tbody></table></div>
   <p class="note" data-src="vf"></p>
 </section>
 <section class="block" aria-labelledby="weekly-h">
-  <h2 id="weekly-h">퀘스트로 받는 골드</h2>
+  <h2 id="weekly-h" data-pic="inv_misc_bag_10">퀘스트로 받는 골드</h2>
   <dl class="prof">
     <div><dt>주간 던전 퀘스트</dt><dd>60레벨 5인 파티, 1주일에 한 번. 무법항의 Pix Xizzix에게 받습니다. 상점에 파는 10, 20, 40, 100골드짜리 중 하나가 나옵니다. 절반쯤은 10골드라는 집계도 있어 평균은 <span class="gold">20~31골드</span>로 봅니다.</dd></div>
     <div><dt>금보다 값진 것</dt><dd>얼라이언스 전용, 캐릭터당 한 번. 알카즈 감옥 연속 퀘스트의 문서 상자에서 <span class="gold">25골드</span>가 나옵니다.</dd></div>
@@ -366,7 +373,7 @@
   <p class="note" data-src="wk qg"></p>
 </section>
 <section class="block" aria-labelledby="favor-h">
-  <h2 id="favor-h">보급품 상자와 상인의 호의</h2>
+  <h2 id="favor-h" data-pic="inv_crate_03">보급품 상자와 상인의 호의</h2>
   <p class="note">'잘못 놓인 보급품' 상자에 재료를 채워 계약서와 같은 사람에게 내면 상인의 호의를 받습니다. 그 호의로 설계도를 사서 경매장에 팝니다. 평판이 있어야 살 수 있는 설계도도 있으니 사기 전에 상인 창을 확인하세요. 받는 호의는 플레이어 제보 값입니다.</p>
   <h3>호의가 싸게 나오는 상자</h3>
   <div class="scroll"><table id="crates" class="cards"><thead><tr><th>상자</th><th>채울 재료</th><th class="n">상자와 재료 값</th><th class="n">받는 호의</th><th class="n">호의 1당</th><th class="n">등록 수</th></tr></thead><tbody></tbody></table></div>
@@ -375,14 +382,14 @@
   <p class="note" data-src="mf ab"></p>
 </section>
 <section class="block" aria-labelledby="cross-h">
-  <h2 id="cross-h">상대 진영에 팔기</h2>
+  <h2 id="cross-h" data-pic="inv_misc_map_01">상대 진영에 팔기</h2>
   <p class="note">두 진영의 시세 차이입니다. 물건은 중립 경매장으로 넘기며 수수료 15%를 뺐습니다. 상대 진영에서 받아 팔아 줄 캐릭터나 사람이 필요하고, 올린 물건을 다른 사람이 먼저 살 수 있습니다. 상대 진영 경매장에서 다시 팔 때 드는 수수료 5%는 넣지 않았습니다. 양쪽에 20개 넘게 등록된 물건만 보여줍니다.</p>
   <p id="cross-state" class="note" role="status"></p>
   <div class="scroll"><table id="cross" class="cards"><thead><tr><th>물건</th><th class="n">사는 값</th><th class="n">판매 수령액</th><th class="n">개당 이익</th><th class="n">등록 수(사는 쪽 / 파는 쪽)</th></tr></thead><tbody></tbody></table></div>
   <p class="note" data-src="dn"></p>
 </section>
 <section class="block" aria-labelledby="claim-h">
-  <h2 id="claim-h">커뮤니티 주장, 확인해 보니</h2>
+  <h2 id="claim-h" data-pic="inv_misc_note_01">커뮤니티 주장, 확인해 보니</h2>
   <p class="note">2026년 12월 25일에 디시와 해외 사이트의 주장을 시세, 핫픽스 공지와 비교했습니다.</p>
   <dl class="prof">
     <div><dt>계약서로 하루 100골드</dt><dd>지금은 안 됩니다. 11월에 계약서를 10코퍼씩 사재기한 사람의 기록이고, 12월 8일부터 한 번만 할 수 있습니다.</dd></div>
@@ -395,8 +402,9 @@
 </section>
 </div>
 
-<footer class="credit">시세: <a href="https://ahledger.com/">Prices from AHledger</a>. 아이템 이름과 아이콘: 와우 포에버 클라이언트(<a href="https://wago.tools/">wago.tools</a>). Blizzard Entertainment와 무관한 개인용 도구입니다.</footer>
+<footer class="credit">시세: <a href="https://ahledger.com/">Prices from AHledger</a>. 아이템 이름, 아이콘, 배경 그림: 와우 포에버 클라이언트(<a href="https://wago.tools/">wago.tools</a>). Blizzard Entertainment와 무관한 개인용 도구입니다.</footer>
 
+<script src="art.js?v=b7487f02"></script>
 <script src="data.js?v=c9815270b"></script>
 <script src="route.js?v=b8d03352b"></script>
 <script src="model.js?v=47d77362b"></script>
@@ -404,11 +412,11 @@
 <script src="items.js?v=b956ee97b"></script>
 <script src="crafts.js?v=18e60d6bb"></script>
 <script src="ore.js?v=0e386b0bb"></script>
-<script src="farms.js?v=55efcb15b"></script>
+<script src="farms.js?v=0927911e"></script>
 <script src="trade.js?v=b3f77783b"></script>
 <script src="recipes.js?v=8ccb360ab"></script>
 <script src="planner.js?v=752a1598b"></script>
-<script src="app.js?v=85df066eb"></script>
-<script src="money.js?v=4afcef52b"></script>
+<script src="app.js?v=46bc2cf6"></script>
+<script src="money.js?v=bb415064"></script>
 </body>
 </html>

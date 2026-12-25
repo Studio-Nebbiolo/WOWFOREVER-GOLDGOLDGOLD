@@ -31,15 +31,34 @@
 
   const slugOf = (n) => n.toLowerCase().replace(/'/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   const kor = (n) => KO[slugOf(n)] || n;
+  // 금액만 적힌 글이면 단위 글자를 동전 그림으로 바꾼다. 글자는 남겨 두어 복사와 화면 낭독이 그대로 된다.
+  const COIN = { 골드: 'g', 실버: 's', 코퍼: 'k' };
+  const rich = (x) => {
+    if (typeof x !== 'string' || !/^\s*\(?(?:(?:평균 )?약 |시간당 |개당 )*[-+]?\d[\d,.~]*(?:골드|실버|코퍼)(?: \d+(?:실버|코퍼)){0,2}\)?$/.test(x)) return [x];
+    return x.split(/(골드|실버|코퍼)/).filter(Boolean).map((t) => {
+      if (!COIN[t]) return t;
+      const b = document.createElement('span'); b.className = `coin ${COIN[t]}`; b.textContent = t; return b;
+    });
+  };
+  const put = (id, text) => $(id).replaceChildren(...rich(text));
+  const ART = window.ART, QUALITY = Object.fromEntries(Object.entries(ART.quality).flatMap(([q, ids]) => ids.map((id) => [id, q])));
   const el = (tag, props = {}, ...kids) => {
-    const e = Object.assign(document.createElement(tag), props);
-    e.append(...kids.filter((k) => k != null));
+    const { textContent: text, ...rest } = props, e = Object.assign(document.createElement(tag), rest);
+    if (text != null) e.append(...rich(text));
+    e.append(...kids.filter((k) => k != null).flatMap(rich));
+    return e;
+  };
+  // 게임에서 쓰는 장식 그림. 설명 툴팁이 뜨는 아이템 아이콘(.ic)과 구분한다.
+  const pic = (name, size = 40) => el('img', { className: 'pic', src: `https://render.worldofwarcraft.com/us/icons/56/${name}.jpg`, alt: '', width: size, height: size, loading: 'lazy', referrerPolicy: 'no-referrer', onerror() { this.remove(); } });
+  const thumb = (z) => {
+    const e = el('span', { className: 'thumb' }), i = ART.zones.indexOf(z.img.match(/(\d+)\.webp/)[1]);
+    e.style.backgroundPosition = `${((i % 8) / 7) * 100}% ${(Math.floor(i / 8) / (Math.ceil(ART.zones.length / 8) - 1)) * 100}%`;
     return e;
   };
   const icon = (id) => {
     const name = window.HERB_ICONS[id];
     const img = name ? el('img', { className: 'ic', src: `https://render.worldofwarcraft.com/us/icons/56/${name}.jpg`, alt: '', width: 20, height: 20, loading: 'lazy', referrerPolicy: 'no-referrer', onerror() { this.remove(); } }) : null;
-    if (img) img.dataset.item = id;
+    if (img) { img.dataset.item = id; if (QUALITY[id]) img.dataset.q = QUALITY[id]; }
     return img;
   };
   // 좁은 화면에서는 표의 행이 카드가 되고 머리글이 숨으므로, 칸마다 머리글을 이름표로 달아 둔다.
@@ -220,7 +239,7 @@
       const what = !byPotion() ? items(r.rows.map((x) => [HERBS[x.slug].id, HERBS[x.slug].name]))
         : [...(mix.made.length ? items(mix.made.slice(0, 2)) : ['물약보다 약초로 파는 편이 이득']), mix.made.length > 2 ? ` 외 ${mix.made.length - 2}종` : '', ` · 약초로만 ${money(r.gold)}`];
       const b = el('button', { type: 'button', onclick: () => pickZone(z.slug) },
-        el('span', { className: 'no', textContent: i + 1 }),
+        el('span', { className: 'pos' }, thumb(z), el('span', { className: 'no', textContent: i + 1 })),
         el('span', { className: 'zn' }, z.name + ' ', el('span', { textContent: z.level })),
         el('span', { className: 'gold', textContent: money(byPotion() ? mix.total : r.gold) }),
         el('span', { className: 'hb' }, ...what));
@@ -244,7 +263,7 @@
     const color = Object.fromEntries(Object.keys(z.herbs).map((h, i) => [h, COLORS[i % COLORS.length]]));
 
     $('zone-h').textContent = z.name;
-    $('zone-gold').textContent = `시간당 ${money(r.gold)}`;
+    put('zone-gold', `시간당 ${money(r.gold)}`);
     $('facts').replaceChildren(...[
       ['지역 레벨', z.level || '-'], ['한 바퀴', set.size ? `${Math.round(r.lap / 60)}분` : '-'],
       ['동선', `${(r.metres / 1000).toFixed(1)}km`], ['시간당 채집', `${Math.round(r.nodes)}회`], ['물약으로 만들면', `시간당 ${money(potionIncome(r).total)}`],
@@ -442,15 +461,16 @@
     sumHyjal();
   }
   const sumHyjal = () => {
-    $('hyjal-gold').textContent = money(HYJAL.reduce((s, [id]) => s + (state.hyjal[id] || 0) * (price(id) || 0), 0) * (1 - M.AH_CUT));
+    put('hyjal-gold', money(HYJAL.reduce((s, [id]) => s + (state.hyjal[id] || 0) * (price(id) || 0), 0) * (1 - M.AH_CUT)));
   };
 
   // money.js(채광, 던전, 제작 탭)가 함께 쓰는 것들
-  window.App = { house, market, regionName, $, API, M, COLORS, el, icon, item, items, label, num, money, price, spike, saleNow, options, get, parseTable, state, store, mine, priceInput, showWay, copyWay };
+  window.App = { house, market, regionName, $, API, M, COLORS, el, pic, thumb, put, icon, item, items, label, num, money, price, spike, saleNow, options, get, parseTable, state, store, mine, priceInput, showWay, copyWay };
 
   function pickFaction(f) {
     state.faction = f;
     for (const b of document.querySelectorAll('[data-faction]')) b.setAttribute('aria-pressed', b.dataset.faction === f);
+    document.documentElement.dataset.side = f;
     load();
   }
 

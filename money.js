@@ -1,12 +1,18 @@
 // 탭 전환과 채광, 던전, 무두질·사냥, 마법부여, 제작, 비교 화면. 시세와 공통 함수는 app.js의 window.App에서 가져온다.
 (() => {
-  const { house, market, regionName, $, API, M, COLORS, el, icon, item, items, label, num, money, price, spike, saleNow, options, get, parseTable, state, store, mine, priceInput, showWay, copyWay } = window.App;
+  const { house, market, regionName, $, API, M, COLORS, el, pic, thumb, put, icon, item, items, label, num, money, price, spike, saleNow, options, get, parseTable, state, store, mine, priceInput, showWay, copyWay } = window.App;
   const ORE = window.ORE_DATA, F = window.FARM_DATA, T = window.TRADE_DATA, NAMES = window.ITEM_NAMES, BOOK = window.CRAFT_RECIPES;
   const G = 10000, KEEP = 1 - M.AH_CUT;
   const nameOf = (id, fallback) => NAMES[id] || fallback || `아이템 ${id}`;
   const gold = (g) => `${Math.round(g)}골드`;
   const span = (x) => (x.lo === x.hi ? gold(x.lo) : `${Math.round(x.lo)}~${gold(x.hi)}`);
   const td = (cls, ...kids) => el('td', { className: cls }, ...kids);
+  const shot = (art) => el('img', { className: 'shot', src: `img/dg-${art}.webp`, alt: '', width: 640, height: 244, loading: 'lazy' });
+  // 시간당 골드의 범위를 막대로 그린다. top은 표에서 가장 큰 값.
+  const bar = (lo, hi, top) => {
+    const e = el('span', { className: 'bar' }, el('i')), a = Math.max(0, (lo / top) * 100), b = Math.min(100, (hi / top) * 100);
+    e.firstChild.style.cssText = `left:${lo === hi ? 0 : a}%;width:${lo === hi ? b : b - a}%`; e.ariaHidden = 'true'; return e;
+  };
   const note = (text) => (text ? el('div', { className: 'how' }, text) : null);
   const links = (keys) => keys.flatMap((k, i) => [i ? ', ' : '', el('a', { href: F.sources[k][1], target: '_blank', rel: 'noopener', textContent: F.sources[k][0] })]);
   const fill = (id, rows, empty) => {
@@ -14,6 +20,9 @@
     t.tBodies[0].replaceChildren(...(rows.length ? rows : [el('tr', {}, el('td', { colSpan: n, textContent: empty || '표시할 것이 없습니다.' }))]));
     label(t);
   };
+
+  // data-pic이 달린 제목과 탭에 그림을 붙인다. 제목 글자는 나중에 바뀌기도 하므로 배경 그림으로 넣는다.
+  for (const e of document.querySelectorAll('[data-pic]')) e.style.setProperty('--pic', `url("https://render.worldofwarcraft.com/us/icons/56/${e.dataset.pic}.jpg")`);
 
   /* ---------- 탭 ---------- */
   const TABS = [...document.querySelectorAll('[data-tab]')].map((b) => b.dataset.tab);
@@ -27,6 +36,7 @@
       if (on) b.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }
     document.querySelector('.settings').hidden = tab !== 'herb' && tab !== 'ore';
+    document.documentElement.dataset.tab = tab;
     store.set('tab', tab);
     // '#all'처럼 쓰면 같은 id의 표로 화면이 내려가므로 빗금을 넣는다
     if (push && fromHash() !== tab) history.pushState(null, '', `#/${tab}`);
@@ -73,7 +83,7 @@
     }
     const { herbs } = oreSet(), hit = ore.ranking.find((x) => x.z.slug === ore.zone);
     $('ore-rank').replaceChildren(...ore.ranking.map(({ z, r }, i) => {
-      const b = el('button', { type: 'button', onclick: () => pickOre(z.slug) }, el('span', { className: 'no', textContent: i + 1 }), el('span', { className: 'zn' }, z.name + ' ', el('span', { textContent: z.level })),
+      const b = el('button', { type: 'button', onclick: () => pickOre(z.slug) }, el('span', { className: 'pos' }, thumb(z), el('span', { className: 'no', textContent: i + 1 })), el('span', { className: 'zn' }, z.name + ' ', el('span', { textContent: z.level })),
         el('span', { className: 'gold', textContent: money(r.gold) }), el('span', { className: 'hb' }, ...items(r.rows.map((x) => [herbs[x.slug].id, herbs[x.slug].name]))));
       b.setAttribute('aria-current', z.slug === ore.zone); return el('li', {}, b);
     }));
@@ -83,7 +93,7 @@
       for (const id of ['ore-facts', 'ore-credit', 'ore-extra']) $(id).replaceChildren(); fill('ores', []); return;
     }
     const { z, r } = hit, slugs = Object.keys(ORE.herbs), color = (h) => COLORS[slugs.indexOf(h)];
-    $('ore-h').textContent = z.name; $('ore-gold').textContent = `시간당 ${money(r.gold)}`;
+    $('ore-h').textContent = z.name; put('ore-gold', `시간당 ${money(r.gold)}`);
     $('ore-facts').replaceChildren(...[['지역 레벨', z.level || '-'], ['한 바퀴', `${Math.round(r.lap / 60)}분`], ['동선', `${(r.metres / 1000).toFixed(1)}km`], ['시간당 광맥', `${Math.round(r.nodes)}개`]]
       .map(([k, v]) => el('div', {}, el('dt', { textContent: k }), el('dd', { textContent: v }))));
     ore.map.show(z, r.path.map(([x, y, h]) => ({ x, y, color: color(h), label: `${herbs[h].name} ${x}, ${y}` })));
@@ -112,16 +122,16 @@
   } }), `${b.name} `, el('span', { className: 'gold', textContent: money(b.avg * G) }))));
   function drawZf() {
     const run = runGold(F.zf.bosses.filter((b) => zf.on.has(b.name))), n = +$('zf-runs').value;
-    $('zf-gold').textContent = money(run * n * G); $('zf-run').textContent = `한 판 평균 ${money(run * G)}, 우두머리 ${zf.on.size}명`;
+    put('zf-gold', money(run * n * G)); $('zf-run').textContent = `한 판 평균 ${money(run * G)}, 우두머리 ${zf.on.size}명`;
     fill('zf-routes', F.zf.routes.map(([name], i) => { const g = routeGold(i); return el('tr', {}, td('', name), td('n', money(g * G)), ...[5, 4, 3].map((k) => td('n gold', gold(g * k)))); }));
     const p = price(11178), shard = (p || 0) * KEEP;
     $('zf-shard').textContent = p ? `이 아이템들은 마력 추출하면 ${nameOf(11178)}이 나옵니다. 지금 ${regionName()} 시세로 수수료를 빼면 ${money(shard)}입니다. 상점가가 그보다 낮은 것만 추출하세요.` : '마력 추출 결정의 시세를 불러오면 비교해 드립니다.';
-    fill('zf-items', F.zf.items.map(([name, boss, v]) => el('tr', {}, td('', name), td('dim', boss), td('n', money(v * G)), td('n', p ? money(shard) : '-'),
+    fill('zf-items', F.zf.items.map(([name, boss, v, art]) => el('tr', {}, td('', pic(art, 32), el('div', {}, name)), td('dim', boss), td('n', money(v * G)), td('n', p ? money(shard) : '-'),
       td(p && shard > v * G ? 'up' : '', p ? (shard > v * G ? '마력 추출' : '상점') : '-'))));
   }
   const evidence = (x) => `${x.est ? '해외 어림' : '해외 기록'} ${x.date}`;
   function drawDungeons() {
-    fill('dungeons', F.dungeons.map((d) => el('tr', {}, td('', d.name, note(d.note)), td('n gold', span(d)), td('', d.who), td('dim', `${evidence(d)}, `, ...links(d.src)))));
+    fill('dungeons', F.dungeons.map((d) => el('tr', {}, td('', shot(d.art), d.name, note(d.note)), td('n gold', span(d)), td('', d.who), td('dim', `${evidence(d)}, `, ...links(d.src)))));
   }
 
   /* ---------- 무두질, 사냥, 낚시 ---------- */
@@ -132,7 +142,7 @@
       const rank = (x) => korean(x) ?? x.mid ?? (x.lo + x.hi) / 2;
       fill(kind, F.farms.filter((x) => x.kind === kind).sort((a, b) => rank(b) - rank(a)).map((x) => {
         const k = korean(x), chance = x.per < 1 ? `${+(x.per * 100).toFixed(1)}%` : `${x.per}개`;
-        return el('tr', {}, td('', x.name, note(`${x.where}${x.note ? `. ${x.note}` : ''}`)), td(k ? 'n gold' : 'n none', k ? `약 ${gold(k)}` : '-'), td('n', x.lo ? span(x) : '기록 없음'), td('', x.need),
+        return el('tr', {}, td('', pic(x.ic), el('div', {}, x.name, note(`${x.where}${x.note ? `. ${x.note}` : ''}`))), td(k ? 'n gold' : 'n none', k ? `약 ${gold(k)}` : '-'), td('n', x.lo ? span(x) : '기록 없음'), td('', x.need),
           td('dim', ...(x.main ? [item(x.main, nameOf(x.main, x.mainName)), ` ${price(x.main) ? money(price(x.main)) : '시세 없음'}, 마리당 ${chance}, 시간당 ${x.rate}마리. `] : []), `${evidence(x)}, `, ...links(x.src)));
       }));
     }
@@ -267,18 +277,25 @@
     const best = (key) => state.ranking.reduce((a, b) => (a && key(a) >= key(b) ? a : b), null);
     const herb = best((x) => x.r.gold), potion = best((x) => x.mix?.total || 0), top = ore.ranking[0];
     const rows = [];
-    if (herb) rows.push({ name: '약초 캐서 그대로 팔기', sub: herb.z.name, g: herb.r.gold / G, need: '약초채집', why: `${regionName()} 시세, 동선 계산`, tab: 'herb' });
-    if (potion) rows.push({ name: '약초 캐서 물약으로 팔기', sub: potion.z.name, g: potion.mix.total / G, need: '약초채집, 연금술', why: `${regionName()} 시세, 동선 계산`, tab: 'herb' });
-    if (top) rows.push({ name: '광석 캐기', sub: top.z.name, g: top.r.gold / G, need: '채광', why: `${regionName()} 시세, 동선 계산`, tab: 'ore' });
+    if (herb) rows.push({ ic: 'trade_herbalism', art: 'hero-herb', name: '약초 캐서 그대로 팔기', sub: herb.z.name, g: herb.r.gold / G, need: '약초채집', why: `${regionName()} 시세, 동선 계산`, tab: 'herb' });
+    if (potion) rows.push({ ic: 'trade_alchemy', art: 'hero-herb', name: '약초 캐서 물약으로 팔기', sub: potion.z.name, g: potion.mix.total / G, need: '약초채집, 연금술', why: `${regionName()} 시세, 동선 계산`, tab: 'herb' });
+    if (top) rows.push({ ic: 'inv_pick_02', art: 'hero-ore', name: '광석 캐기', sub: top.z.name, g: top.r.gold / G, need: '채광', why: `${regionName()} 시세, 동선 계산`, tab: 'ore' });
     const z = routeGold(0);
-    rows.push({ name: '줄파락 솔로 네임드', sub: '우두머리 7명, 시간당 4~5판', lo: z * 4, hi: z * 5, need: '60레벨, 줄파락의 나무망치', why: '상점가(어느 서버나 같음)', tab: 'dungeon' });
-    for (const d of F.dungeons.filter((x) => x.top)) rows.push({ name: `${d.name} 솔로`, lo: d.lo, hi: d.hi, need: `60레벨 ${d.who === '아무나' ? '아무 직업' : d.who}`, why: evidence(d), tab: 'dungeon' });
+    rows.push({ art: 'dg-zulfarrak', name: '줄파락 솔로 네임드', sub: '우두머리 7명, 시간당 4~5판', lo: z * 4, hi: z * 5, need: '60레벨, 줄파락의 나무망치', why: '상점가(어느 서버나 같음)', tab: 'dungeon' });
+    for (const d of F.dungeons.filter((x) => x.top)) rows.push({ art: `dg-${d.art}`, name: `${d.name} 솔로`, lo: d.lo, hi: d.hi, need: `60레벨 ${d.who === '아무나' ? '아무 직업' : d.who}`, why: evidence(d), tab: 'dungeon' });
     for (const x of F.farms.filter((f) => f.top)) {
-      const k = korean(x), base = { name: x.name, sub: x.where, need: x.need, tab: 'hunt' };
+      const k = korean(x), base = { ic: x.ic, art: x.art || 'dg-blackmaw', name: x.name, sub: x.where, need: x.need, tab: 'hunt' };
       rows.push(k ? { ...base, g: k, why: `${regionName()} 시세, ${evidence(x)} ${span(x)}` } : { ...base, lo: x.lo, hi: x.hi, mid: x.mid, why: evidence(x) });
     }
     const at = (x) => x.g ?? x.mid ?? (x.lo + x.hi) / 2;
-    fill('all', rows.sort((a, b) => at(b) - at(a)).map((x) => el('tr', {}, td('', x.name, note(x.sub)), td('n gold', x.g != null ? `약 ${gold(x.g)}` : x.mid ? `평균 약 ${gold(x.mid)}` : span(x)), td('', x.need), td('dim', x.why), td('n', go(x.tab)))));
+    rows.sort((a, b) => at(b) - at(a));
+    const top3 = rows.slice(0, 3), peak = Math.max(...rows.map((x) => x.hi ?? x.g)), much = (x) => (x.g != null ? `약 ${gold(x.g)}` : x.mid ? `평균 약 ${gold(x.mid)}` : span(x));
+    $('podium').replaceChildren(...top3.map((x, i) => {
+      const b = el('button', { type: 'button', onclick() { show(x.tab, true); scrollTo(0, 0); } }, el('img', { src: `img/${x.art}.webp`, alt: '' }), el('span', { className: 'medal', textContent: String(i + 1) }),
+        el('span', { className: 'pt' }, el('strong', { textContent: x.name }), el('span', { textContent: x.sub || x.need }), el('span', { className: 'gold-big', textContent: much(x) })));
+      return el('li', {}, b);
+    }));
+    fill('all', rows.map((x) => el('tr', {}, td('', x.ic ? pic(x.ic) : el('img', { className: 'pic', src: `img/${x.art}.webp`, alt: '', width: 40, height: 40 }), el('div', {}, x.name, note(x.sub))), td('n gold', much(x), bar(x.g ?? x.lo, x.g ?? x.hi, peak)), td('', x.need), td('dim', x.why), td('n', go(x.tab)))));
     fill('cd', F.cooldowns.map((c) => ({ c, v: cooldown(c) })).sort((a, b) => (b.v ?? 0) / b.c.hours - (a.v ?? 0) / a.c.hours).map(({ c, v }) => el('tr', {},
       td('', item(c.make, c.name), note(`${c.prof} · ${c.use.map(([id, n]) => `${nameOf(id)} ${n}`).join(', ')}`), note(c.note)), td(`n ${v > 0 ? 'up' : 'down'}`, v == null ? '시세 없음' : money(v)),
       td('n gold', v == null ? '-' : money((v * 168) / c.hours)), td('n', `${c.hours}시간`), td('n', String(state.prices[c.make]?.quantity ?? '-')))));
@@ -294,17 +311,17 @@
       ['재봉술', `${week('재봉술')} 나머지는 제작품마다 다릅니다.`, 'craft', 'Tailoring'], ['가죽세공', `${week('가죽세공')} 나머지는 제작품마다 다릅니다.`, 'craft', 'Leatherworking'],
       ...[['대장기술', 'Blacksmithing'], ['기계공학', 'Engineering'], ['요리', 'Cooking'], ['응급치료', 'First Aid']].map(([n, p]) => [n, '시간당 기록이 없습니다. 제작품별 이익을 확인하세요.', 'craft', p]),
     ].map(([n, text, to, prof]) => {
-      const b = go(to, '보기'), open = b.onclick; b.ariaLabel = `${n} 보기`;
+      const b = go(to, '보기'), open = b.onclick; b.ariaLabel = `${n} 보기`; const art = { 약초채집: 'trade_herbalism', 연금술: 'trade_alchemy', 채광: 'inv_pick_02', 무두질: 'inv_misc_pelt_wolf_01', 낚시: 'trade_fishing', 마법부여: 'trade_engraving', 재봉술: 'trade_tailoring', 가죽세공: 'trade_leatherworking', 대장기술: 'trade_blacksmithing', 기계공학: 'trade_engineering', 요리: 'inv_misc_food_15', 응급치료: 'spell_holy_sealofsacrifice' }[n];
       if (prof) b.onclick = () => { $('craft-prof').value = prof; craftLimit = STEP; open(); };
-      return el('div', {}, el('dt', { textContent: n }), el('dd', { textContent: text.trim() }), b);
+      return el('div', {}, pic(art), el('dt', { textContent: n }), el('dd', { textContent: text.trim() }), b);
     }));
     const w = writRows().filter((x) => x.avg > 0);
     $('once').replaceChildren(...[
-      ['장인의 계약서', w.length ? `지금 이득인 ${w.length}종을 모두 하면 약 ${gold(w.reduce((s, x) => s + x.avg, 0) / G)}로 추정합니다. 캐릭터마다 한 번뿐입니다.` : '시세를 기다리는 중입니다.'],
-      ['주간 던전 퀘스트', '1주일에 한 번, 평균 20~31골드로 추정합니다.'],
-      ['상인 물건 되팔기', '팔릴 때마다 몇 골드씩 남습니다. 하루에 팔리는 양이 적습니다.'],
-    ].map(([n, text]) => { const b = go('trade', '보기'); b.ariaLabel = `${n} 보기`; return el('div', {}, el('dt', { textContent: n }), el('dd', { textContent: text }), b); }));
-    $('levels').replaceChildren(...F.levels.map(([lv, what, g]) => el('div', {}, el('dt', { textContent: `${lv}레벨` }), el('dd', {}, `${what} `, el('span', { className: 'gold', textContent: `시간당 ${g}골드` })))));
+      ['inv_scroll_11', '장인의 계약서', w.length ? `지금 이득인 ${w.length}종을 모두 하면 약 ${gold(w.reduce((s, x) => s + x.avg, 0) / G)}로 추정합니다. 캐릭터마다 한 번뿐입니다.` : '시세를 기다리는 중입니다.'],
+      ['inv_misc_bag_10', '주간 던전 퀘스트', '1주일에 한 번, 평균 20~31골드로 추정합니다.'],
+      ['inv_misc_coin_01', '상인 물건 되팔기', '팔릴 때마다 몇 골드씩 남습니다. 하루에 팔리는 양이 적습니다.'],
+    ].map(([art, n, text]) => { const b = go('trade', '보기'); b.ariaLabel = `${n} 보기`; return el('div', {}, pic(art), el('dt', { textContent: n }), el('dd', { textContent: text }), b); }));
+    $('levels').replaceChildren(...F.levels.map(([lv, what, g], i) => el('div', {}, pic(['inv_misc_head_murloc_01', 'ability_hunter_pet_wolf', 'ability_hunter_pet_turtle', 'spell_nature_earthbind'][i]), el('dt', { textContent: `${lv}레벨` }), el('dd', {}, `${what} `, el('span', { className: 'gold', textContent: `시간당 ${g}골드` })))));
   }
 
   const DRAW = { all: drawAll, herb() {}, ore: drawOre, dungeon() { drawZf(); drawDungeons(); }, hunt: drawHunt, enchant: drawEnchant, craft: drawCraft, trade() { drawWrits(); drawFlips(); drawFavor(); drawCross(); } };
