@@ -1,6 +1,6 @@
 // 탭 전환과 채광, 던전, 무두질·사냥, 마법부여, 제작, 비교 화면. 시세와 공통 함수는 app.js의 window.App에서 가져온다.
 (() => {
-  const { house, market, regionName, $, API, M, COLORS, el, pic, thumb, put, icon, item, items, label, num, money, price, spike, saleNow, options, get, fetchPrices, reprice, state, store, mine, priceInput, showWay, copyWay, alchPlans, hourPlan, kor } = window.App;
+  const { house, market, regionName, $, API, M, COLORS, el, pic, thumb, put, icon, item, items, label, num, money, price, spike, saleNow, options, get, fetchPrices, reprice, state, store, mine, priceInput, showWay, copyWay, alchPlans, plansOf, hourPlan, drawHour, planRow, vendor, clock } = window.App;
   const ORE = window.ORE_DATA, F = window.FARM_DATA, T = window.TRADE_DATA, NAMES = window.ITEM_NAMES, BOOK = window.CRAFT_RECIPES;
   const G = 10000, KEEP = 1 - M.AH_CUT;
   const nameOf = (id, fallback) => NAMES[id] || fallback || `아이템 ${id}`;
@@ -141,8 +141,8 @@
   /* ---------- 무두질, 사냥, 낚시 ---------- */
   // 해외에서 잰 속도와 드롭률에 고른 국가의 시세를 넣은 시간당 골드
   const korean = (x) => { const p = x.main && price(x.main); return p ? (p * KEEP * x.per * x.rate) / G + x.other : null; };
-  function drawHunt() {
-    for (const kind of ['skin', 'mob', 'fish']) {
+  function drawFarms(kinds) {
+    for (const kind of kinds) {
       const rank = (x) => korean(x) ?? x.mid ?? (x.lo + x.hi) / 2;
       fill(kind, F.farms.filter((x) => x.kind === kind).sort((a, b) => rank(b) - rank(a)).map((x) => {
         const k = korean(x), chance = x.per < 1 ? `${+(x.per * 100).toFixed(1)}%` : `${x.per}개`;
@@ -150,6 +150,69 @@
           td('dim', ...(x.main ? [item(x.main, nameOf(x.main, x.mainName)), ` ${price(x.main) ? money(price(x.main)) : '시세 없음'}, 마리당 ${chance}, 시간당 ${x.rate}마리. `] : []), `${evidence(x)}, `, ...links(x.src)));
       }));
     }
+  }
+
+  /* ---------- 낚시 ---------- */
+  const FISH = window.FISH_DATA, casts = () => num('fish-casts', 1, 400, 180);
+  // 1개를 팔아 남는 코퍼. 상자와 조개는 열어서 나온 것을 파는 값이고, 요리는 상인 양념값을 뺀다.
+  const netOf = (id) => (FISH.open[id] ? Object.entries(FISH.open[id].items).reduce((s, [k, pct]) => s + (saleNow(+k) || 0) * KEEP * pct / 100, 0) : (saleNow(+id) || 0) * KEEP);
+  const cookedOf = (id) => {
+    const [dish, extra] = FISH.cook[id] || [], sale = dish && saleNow(dish);
+    return sale ? sale * KEEP - extra.reduce((s, x) => s + Math.min(state.prices[x]?.minBuyout ?? Infinity, vendor(x)), 0) : null;
+  };
+  // 지역마다 시간당 코퍼와, 많이 버는 순으로 늘어놓은 낚이는 것
+  const fishZones = () => FISH.zones.map((z) => {
+    const list = Object.entries(z.items).map(([id, pct]) => { const n = casts() * pct / 100; return { id: +id, n, v: n * netOf(id) }; }).sort((a, b) => b.v - a.v);
+    return { z, list, total: list.reduce((s, x) => s + x.v, 0) };
+  }).sort((a, b) => b.total - a.total);
+  function drawFish() {
+    if (!Object.keys(state.prices).length) return;
+    const skill = num('fish-skill', 1, 450, 400), all = fishZones(), open = all.filter(({ z }) => !z.need || z.need <= skill);
+    fill('fish-zones', open.map(({ z, list, total }) => el('tr', {}, td('', z.name, note(`${z.where}${z.part ? ' · 일부만 확인' : ` · 기록 ${z.n.toLocaleString()}마리`}`)), td('n gold', `약 ${money(total)}`, bar(total, total, all[0].total)),
+      td('dim', ...items(list.filter((x) => x.v >= total * 0.05).slice(0, 4).map((x) => [x.id, `${nameOf(x.id)} ${x.n < 10 ? x.n.toFixed(1) : Math.round(x.n)}개(${money(x.v)})`]))),
+      td('n', z.need == null ? '미확인' : z.need, z.need ? el('div', { className: 'aux' }, skill < z.need + 95 ? `놓치지 않으려면 ${z.need + 95}` : '놓치지 않음') : null))));
+    const hidden = all.length - open.length;
+    $('fish-hidden').textContent = hidden ? `숙련도가 모자라 ${hidden}곳을 숨겼습니다.` : '';
+    const where = {};
+    for (const z of FISH.zones) for (const [id, pct] of Object.entries(z.items)) (where[id] ||= []).push([z.name, pct]);
+    const each = Object.keys(where).map((id) => ({ id: +id, raw: netOf(id), dish: cookedOf(id) })).sort((a, b) => Math.max(b.raw, b.dish ?? 0) - Math.max(a.raw, a.dish ?? 0));
+    fill('fish-list', each.map(({ id, raw, dish }) => {
+      const [made] = FISH.cook[id] || [], skillNeed = BOOK[made]?.[1], boxed = FISH.open[id];
+      return el('tr', {}, td('', item(id, nameOf(id)), boxed ? note('열어서 나온 것을 파는 값') : null, !boxed && spike(id) ? el('span', { className: 'spike', textContent: '급등', title: spike(id) }) : null),
+        td(`n ${dish == null || raw >= dish ? 'up' : ''}`, raw ? money(raw) : '시세 없음'), td(`n ${dish > raw ? 'up' : ''}`, dish == null ? '-' : money(dish)),
+        td('', ...(made ? [item(made, nameOf(made)), note(`${skillNeed ? `요리 숙련도 ${skillNeed} · ` : ''}등록 ${(state.prices[made]?.quantity ?? 0).toLocaleString()}개`)] : ['-'])),
+        td('n', boxed ? '-' : (state.prices[id]?.quantity ?? 0).toLocaleString()), td('dim', where[id].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([n, pct]) => `${n} ${pct}%`).join(', ')));
+    }));
+  }
+
+  /* ---------- 응급치료 ---------- */
+  const AID = window.AID;
+  // 응급치료 제작 시세를 받아 둔 것이 있으면 지금 시세로 다시 계산한다. 툴팁도 이 목록을 쓴다.
+  function aidPlans() {
+    fetchCraft('First Aid');
+    const now = recipesOf('First Aid');
+    state.aid = now.recipes ? reprice(now.recipes) : [];
+    const skill = num('aid-skill', 1, 400, 300);
+    return plansOf(state.aid.filter((r) => (AID[r.result.id]?.skill ?? r.recipe.skillRequired ?? 0) <= skill && r.netValue != null && r.cost != null && !r.unpriced?.length), 'aid');
+  }
+  const thick = (p) => (p.r.resultListed || 0) >= 10;
+  function drawAid() {
+    drawFish(); drawFarms(['fish']);
+    const list = aidPlans().filter((p) => (!$('aid-liquid').checked || thick(p)) && (!$('aid-gain').checked || p.gain > 0)).sort((a, b) => (b.n > 0) - (a.n > 0) || (b.hourly ?? -1e15) - (a.hourly ?? -1e15) || b.gain - a.gain);
+    craftState('First Aid', 'aid-state');
+    drawHour('aid-hour', hourPlan(list));
+    const how = (r) => {
+      const x = AID[r.result.id]; if (!x) return null;
+      const ah = x.book && state.prices[x.book]?.quantity !== 0 && state.prices[x.book]?.minBuyout;
+      return el('div', { className: 'how' }, `숙련도 ${x.about ? '약 ' : ''}${x.skill} · ${x[state.faction] || x.how}`, ah ? el('span', { className: 'gold', textContent: ` · 도안 경매장 ${money(ah)}` }) : null);
+    };
+    fill('aid-list', list.map((p) => planRow(p, how(p.r))), recipesOf('First Aid').recipes ? '조건에 맞는 제작품이 없습니다. 위의 조건을 바꿔 보세요.' : ' ');
+  }
+  const AID_FIELDS = ['fish-casts', 'fish-skill', 'aid-skill', 'aid-budget', 'aid-share', 'aid-setup', 'aid-gain', 'aid-liquid'], aidSaved = store.get('aid', {});
+  for (const f of AID_FIELDS) {
+    const k = $(f).type === 'checkbox' ? 'checked' : 'value';
+    if (f in aidSaved) $(f)[k] = aidSaved[f];
+    $(f).onchange = () => { store.set('aid', Object.fromEntries(AID_FIELDS.map((x) => [x, $(x)[$(x).type === 'checkbox' ? 'checked' : 'value']]))); drawAid(); };
   }
 
   /* ---------- 제작 ---------- */
@@ -164,11 +227,16 @@
     }
     draw();
   }
+  // 제작 시세를 받는 중인지, 실패했는지 알려 준다
+  function craftState(prof, stateId) {
+    const now = recipesOf(prof);
+    $(stateId).replaceChildren(...(now.recipes ? [] : now.error ? [`제작 시세를 불러오지 못했습니다. ${now.error}. `, el('button', { type: 'button', textContent: '다시 시도', onclick() { delete crafts[`${house()}/${prof}`]; draw(); } })] : ['제작 시세를 불러오는 중']));
+  }
   function craftRows(prof, table, stateId, liquid, limit, skill) {
     const hit = recipesOf(prof);
     if (!hit) { fetchCraft(prof); }
     const now = recipesOf(prof);
-    $(stateId).replaceChildren(...(now.recipes ? [] : now.error ? [`제작 시세를 불러오지 못했습니다. ${now.error}. `, el('button', { type: 'button', textContent: '다시 시도', onclick() { delete crafts[`${house()}/${prof}`]; draw(); } })] : ['제작 시세를 불러오는 중']));
+    craftState(prof, stateId);
     if (!now.recipes) { fill(table, [], ' '); return 0; }
     const list = reprice(now.recipes).map((r) => {
       const [book, need] = BOOK[r.result.id] || [], cost = r.reagents.reduce((s, x) => s + x.qty * (mine()[x.id] ?? x.price ?? 0), 0);
@@ -288,9 +356,11 @@
     rows.push({ art: 'dg-zulfarrak', name: '줄파락 솔로 네임드', sub: '우두머리 7명, 시간당 4~5판', lo: z * 4, hi: z * 5, need: '60레벨, 줄파락의 나무망치', why: '상점가(어느 서버나 같음)', tab: 'dungeon' });
     for (const d of F.dungeons.filter((x) => x.top)) rows.push({ art: `dg-${d.art}`, name: `${d.name} 솔로`, lo: d.lo, hi: d.hi, need: `60레벨 ${d.who === '아무나' ? '아무 직업' : d.who}`, why: evidence(d), tab: 'dungeon' });
     for (const x of F.farms.filter((f) => f.top)) {
-      const k = korean(x), base = { ic: x.ic, art: x.art || 'dg-blackmaw', name: x.name, sub: x.where, need: x.need, tab: 'hunt' };
+      const k = korean(x), base = { ic: x.ic, art: x.art || 'dg-blackmaw', name: x.name, sub: x.where, need: x.need, tab: x.kind === 'fish' ? 'aid' : 'hunt' };
       rows.push(k ? { ...base, g: k, why: `${regionName()} 시세, ${evidence(x)} ${span(x)}` } : { ...base, lo: x.lo, hi: x.hi, mid: x.mid, why: evidence(x) });
     }
+    const sea = Object.keys(state.prices).length ? fishZones()[0] : null;
+    if (sea?.total) rows.push({ ic: 'inv_misc_fish_20', art: 'hero-aid', name: '물고기 낚아서 팔기', sub: sea.z.name, g: sea.total / G, need: '낚시', why: `${regionName()} 시세, 해외 어획 비율, 시간당 ${casts()}번 가정`, tab: 'aid' });
     const at = (x) => x.g ?? x.mid ?? (x.lo + x.hi) / 2;
     rows.sort((a, b) => at(b) - at(a));
     const top3 = rows.slice(0, 3), peak = Math.max(...rows.map((x) => x.hi ?? x.g)), much = (x) => (x.g != null ? `약 ${gold(x.g)}` : x.mid ? `평균 약 ${gold(x.mid)}` : span(x));
@@ -304,16 +374,17 @@
       td('', item(c.make, c.name), note(`${c.prof} · ${c.use.map(([id, n]) => `${nameOf(id)} ${n}`).join(', ')}`), note(c.note)), td(`n ${v > 0 ? 'up' : 'down'}`, v == null ? '시세 없음' : money(v)),
       td('n gold', v == null ? '-' : money((v * 168) / c.hours)), td('n', `${c.hours}시간`), td('n', String(state.prices[c.make]?.quantity ?? '-')))));
     const week = (prof) => { const [c, v] = F.cooldowns.filter((x) => x.prof === prof).map((x) => [x, cooldown(x)]).sort((a, b) => b[1] / b[0].hours - a[1] / a[0].hours)[0]; return v > 0 ? `${c.name}만 꾸준히 만들어도 1주일에 약 ${gold((v * 168) / c.hours / G)}입니다.` : ''; };
-    const skins = F.farms.filter((x) => x.kind === 'skin').map((x) => korean(x)).filter(Boolean), fish = F.farms.find((x) => x.kind === 'fish');
+    const skins = F.farms.filter((x) => x.kind === 'skin').map((x) => korean(x)).filter(Boolean), firstAid = hourPlan(aidPlans().filter(thick));
     const about = (x, f) => (x ? `시간당 약 ${gold(f(x) / G)}(${x.z.name}).` : '시세를 기다리는 중입니다.');
     $('prof').replaceChildren(...[
       ['약초채집', about(herb, (x) => x.r.gold), 'herb'], ['연금술', `캔 약초를 물약으로 만들면 ${about(potion, (x) => x.mix?.total || 0)} ${week('연금술')}`, 'alch'],
       ['채광', `${about(top, (x) => x.r.gold)} 신비한 수정이 나오느냐에 따라 크게 달라집니다.`, 'ore'],
       ['무두질', skins.length ? `${regionName()} 시세로 시간당 약 ${Math.round(Math.min(...skins))}~${gold(Math.max(...skins))}입니다. 해외 최고 기록은 63골드입니다.` : '해외 기록은 시간당 40~63골드입니다.', 'hunt'],
-      ['낚시', `해외 기록은 시간당 ${span(fish)}입니다.`, 'hunt'],
+      ['낚시', sea?.total ? `아무 물가에서나 던지면 시간당 최고 약 ${gold(sea.total / G)}(${sea.z.name})로 추정합니다.` : '시세를 기다리는 중입니다.', 'aid'],
+      ['응급치료', firstAid.steps.length ? `재료를 사서 만들면 첫 한 시간에 약 ${gold(firstAid.gain / G)}입니다. 매시간 되풀이할 수는 없습니다.` : recipesOf('First Aid').recipes ? '지금은 이익이 나는 제작품이 없습니다.' : '시세를 기다리는 중입니다.', 'aid'],
       ['마법부여', '시간당 기록이 없습니다. 마력 추출한 재료를 팔거나 오일, 마법 걸린 가죽을 만들어 팝니다.', 'enchant'],
       ['재봉술', `${week('재봉술')} 나머지는 제작품마다 다릅니다.`, 'craft', 'Tailoring'], ['가죽세공', `${week('가죽세공')} 나머지는 제작품마다 다릅니다.`, 'craft', 'Leatherworking'],
-      ...[['대장기술', 'Blacksmithing'], ['기계공학', 'Engineering'], ['요리', 'Cooking'], ['응급치료', 'First Aid']].map(([n, p]) => [n, '시간당 기록이 없습니다. 제작품별 이익을 확인하세요.', 'craft', p]),
+      ...[['대장기술', 'Blacksmithing'], ['기계공학', 'Engineering'], ['요리', 'Cooking']].map(([n, p]) => [n, '시간당 기록이 없습니다. 제작품별 이익을 확인하세요.', 'craft', p]),
     ].map(([n, text, to, prof]) => {
       const b = go(to, '보기'), open = b.onclick; b.ariaLabel = `${n} 보기`; const art = { 약초채집: 'trade_herbalism', 연금술: 'trade_alchemy', 채광: 'inv_pick_02', 무두질: 'inv_misc_pelt_wolf_01', 낚시: 'trade_fishing', 마법부여: 'trade_engraving', 재봉술: 'trade_tailoring', 가죽세공: 'trade_leatherworking', 대장기술: 'trade_blacksmithing', 기계공학: 'trade_engineering', 요리: 'inv_misc_food_15', 응급치료: 'spell_holy_sealofsacrifice' }[n];
       if (prof) b.onclick = () => { $('craft-prof').value = prof; craftLimit = STEP; open(); };
@@ -330,7 +401,7 @@
     $('levels').replaceChildren(...F.levels.map(([lv, what, g], i) => el('div', {}, pic(['inv_misc_head_murloc_01', 'ability_hunter_pet_wolf', 'ability_hunter_pet_turtle', 'spell_nature_earthbind'][i]), el('dt', { textContent: `${lv}레벨` }), el('dd', {}, `${what} `, el('span', { className: 'gold', textContent: `시간당 ${g}골드` })))));
   }
 
-  const DRAW = { all: drawAll, herb() {}, alch() {}, ore: drawOre, dungeon() { drawZf(); drawDungeons(); }, hunt: drawHunt, enchant: drawEnchant, craft: drawCraft, trade() { drawWrits(); drawFlips(); drawFavor(); drawCross(); } };
+  const DRAW = { all: drawAll, herb() {}, alch() {}, ore: drawOre, dungeon() { drawZf(); drawDungeons(); }, hunt() { drawFarms(['skin', 'mob']); }, aid: drawAid, enchant: drawEnchant, craft: drawCraft, trade() { drawWrits(); drawFlips(); drawFavor(); drawCross(); } };
   const draw = () => DRAW[tab]?.();
   $('ore-copy-way').onclick = () => copyWay('ore-');
   $('ore-skill').value = store.get('ore-skill', 300);

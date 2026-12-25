@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hahmlet:wght@600;800&display=swap">
-<link rel="stylesheet" href="style.css?v=d54b081ab">
+<link rel="stylesheet" href="style.css?v=8a7a6703">
 </head>
 <body>
 <div class="hero" aria-hidden="true"></div>
@@ -35,6 +35,7 @@
   <button type="button" role="tab" id="t-ore" data-tab="ore" data-pic="inv_pick_02" aria-controls="p-ore">채광</button>
   <button type="button" role="tab" id="t-dungeon" data-tab="dungeon" data-pic="inv_misc_key_13" aria-controls="p-dungeon">던전</button>
   <button type="button" role="tab" id="t-hunt" data-tab="hunt" data-pic="inv_misc_pelt_wolf_01" aria-controls="p-hunt">무두질·사냥</button>
+  <button type="button" role="tab" id="t-aid" data-tab="aid" data-pic="trade_fishing" aria-controls="p-aid">낚시·응급치료</button>
   <button type="button" role="tab" id="t-enchant" data-tab="enchant" data-pic="trade_engraving" aria-controls="p-enchant">마법부여</button>
   <button type="button" role="tab" id="t-craft" data-tab="craft" data-pic="trade_blacksmithing" aria-controls="p-craft">제작</button>
   <button type="button" role="tab" id="t-trade" data-tab="trade" data-pic="inv_letter_15" aria-controls="p-trade">거래·퀘스트</button>
@@ -219,6 +220,7 @@
     <li>'한 시간 동안 만든다면'은 시간당 이익이 큰 제작품부터 차례로 채운 계획입니다. 같은 재료와 골드를 나눠 쓰는 것까지 반영합니다.</li>
     <li>제작품마다 따로 계산합니다. 같은 재료를 쓰는 것을 여러 개 만들면 재료를 나눠 써야 하므로 이익을 그대로 더하면 안 됩니다. 쓸 골드도 하나에 모두 쓴다고 봅니다.</li>
     <li>약병과 자색 염료는 상인이 무제한으로 파는 값과 경매장 최저가 중 싼 쪽으로 계산합니다. 재료 아이콘에 마우스를 올리거나 누르면 파는 상인, 경매장 시세, 직접 만드는 법이 나옵니다.</li>
+    <li>재료의 최저가가 중간값의 절반도 안 되면 한두 개뿐인 헐값 매물로 보고 중간값으로 계산합니다(한국).</li>
     <li>재료비는 가장 싼 매물 기준이라 많이 살수록 실제 비용이 올라갑니다. 처음에는 추천 제작량보다 적게 만들어 팔리는지 확인하세요.</li>
     <li>변환은 대기시간이 있어 한 번만 만드는 것으로 계산합니다. 등록 보증금과 유찰, 도안 값은 뺐습니다. 도안이 필요하면 이름 아래에 얻는 방법과 본전까지 만들 횟수가 나옵니다.</li>
   </ul>
@@ -355,9 +357,65 @@
   <p class="note">12월 1일부터 야외 몬스터의 피해가 20% 늘어, 그 전 기록은 지금보다 높을 수 있습니다.</p>
   <div class="scroll"><table id="mob" class="cards"><thead><tr><th>사냥감</th><th class="n"><span data-region>한국</span> 시세로</th><th class="n">해외 기록</th><th>필요한 것</th><th>주재료와 근거</th></tr></thead><tbody></tbody></table></div>
 </section>
+</div>
+
+<div id="p-aid" role="tabpanel" aria-labelledby="t-aid" hidden>
 <section class="block" aria-labelledby="fish-h">
-  <h2 id="fish-h" data-pic="trade_fishing">낚시</h2>
+  <h2 id="fish-h" data-pic="trade_fishing">낚아서 팔기</h2>
+  <p class="note">지역마다 무엇이 얼마나 낚이는지 기록한 비율에 지금 <span data-region>한국</span> 시세를 곱한 추정치입니다. 시간당 180번은 한 번에 약 20초로 잡은 어림값이니, 직접 재 본 횟수로 바꾸세요.</p>
+  <div class="mix-opts">
+    <label>시간당 낚는 횟수 <span><input id="fish-casts" type="number" min="1" max="400" value="180"> 번</span></label>
+    <label>낚시 숙련도(미끼 포함) <input id="fish-skill" type="number" min="1" max="450" value="400"></label>
+  </div>
+  <div class="scroll"><table id="fish-zones" class="cards"><thead><tr><th>지역</th><th class="n">시간당</th><th>돈이 되는 것(시간당)</th><th class="n">필요 숙련도</th></tr></thead><tbody></tbody></table></div>
+  <p id="fish-hidden" class="note"></p>
+</section>
+<section class="block" aria-labelledby="cookfish-h">
+  <h2 id="cookfish-h" data-pic="inv_misc_food_15">그대로 팔까, 구워서 팔까</h2>
+  <p class="note">수수료 5%를 뺀 1개당 금액입니다. 요리는 상인에게 사는 양념값까지 뺐고, 더 많이 남는 쪽을 초록색으로 표시합니다. 상자와 조개는 열어서 나온 것을 파는 값입니다.</p>
+  <div class="scroll"><table id="fish-list" class="cards"><thead><tr><th>낚이는 것</th><th class="n">그대로</th><th class="n">요리하면</th><th>요리</th><th class="n">등록 수</th><th>잘 낚이는 곳</th></tr></thead><tbody></tbody></table></div>
+</section>
+<section class="block" aria-labelledby="fishrec-h">
+  <h2 id="fishrec-h" data-pic="inv_crate_03">물 웅덩이와 난파선 기록</h2>
+  <p class="note">위 표는 아무 물가에서나 던질 때이고, 이것은 웅덩이와 잔해만 찾아다니며 잰 해외 기록입니다.</p>
   <div class="scroll"><table id="fish" class="cards"><thead><tr><th>장소</th><th class="n"><span data-region>한국</span> 시세로</th><th class="n">해외 기록</th><th>필요한 것</th><th>주재료와 근거</th></tr></thead><tbody></tbody></table></div>
+</section>
+<section class="block" aria-labelledby="aid-h">
+  <h2 id="aid-h" data-pic="spell_holy_sealofsacrifice">응급치료로 만들어 팔기</h2>
+  <p class="note">경매장과 상인에게 재료를 사서 붕대, 해독제, 찜질약, 치유 물약을 만들어 팔 때 남는 돈입니다. 와우 포에버에서는 치유 물약을 연금술이 아니라 응급치료로 만듭니다.</p>
+  <div class="mix-opts">
+    <label>응급치료 숙련도 <input id="aid-skill" type="number" min="1" max="315" value="300"></label>
+    <label>쓸 골드 <span><input id="aid-budget" type="number" min="0" step="10" placeholder="제한 없음"> 골드</span></label>
+    <label>제작 한도 <span>매물의 <input id="aid-share" type="number" min="1" max="100" value="10"> %</span></label>
+    <label>사고 올리는 시간 <span>제작품마다 <input id="aid-setup" type="number" min="0" max="60" step="1" value="5"> 분</span></label>
+  </div>
+  <div class="filters">
+    <label class="check"><input id="aid-gain" type="checkbox" checked> 이익 나는 것만</label>
+    <label class="check"><input id="aid-liquid" type="checkbox" checked> 등록 10개 이상만</label>
+  </div>
+  <p id="aid-state" class="note" role="status"></p>
+  <div id="aid-hour" class="hour" hidden>
+    <h3>한 시간 동안 만든다면</h3>
+    <dl id="aid-hour-sum" class="facts"></dl>
+    <ol id="aid-hour-list"></ol>
+    <p class="note">시장에 풀 수 있는 만큼만 만드는 계획이라 매시간 되풀이할 수는 없습니다. 만든 것이 모두 팔렸을 때의 금액입니다.</p>
+  </div>
+  <div class="scroll"><table id="aid-list">
+    <thead><tr><th>제작품</th><th>재료(1회)</th><th class="n">재료비</th><th class="n">판매 수령액</th><th class="n">1회 이익</th><th class="n">추천 제작량</th><th class="n">예상 이익</th><th class="n">시간당 이익</th><th class="n">등록 수</th></tr></thead>
+    <tbody></tbody>
+  </table></div>
+</section>
+<section class="block method">
+  <h2>계산 방법과 한계</h2>
+  <ul>
+    <li>지역별 어획 비율은 12월 8일까지 플레이어가 낚은 기록이고, 같은 지역 안에서도 물가에 따라 다를 수 있습니다. '일부만 확인'은 유리비늘연어 비율만 알려져 실제로는 조금 더 벌 수 있습니다.</li>
+    <li>숙련도가 필요 숙련도보다 95 높아야 물고기를 놓치지 않습니다. 그보다 낮으면 계산보다 적게 법니다. 이 규칙은 클래식 기준입니다.</li>
+    <li>상자에서 나온 것은 개수가 알려지지 않아 1개씩으로 셌습니다. 물의 정수처럼 드물게 나오는 것이 큰 몫인 지역은 운에 따라 금액이 크게 달라집니다.</li>
+    <li>한 시간에 낚은 것이 등록 수에 비해 많으면 다 팔리지 않거나 값이 내려갑니다. 등록 수를 함께 보세요.</li>
+    <li>응급치료의 제작 시간은 1회 3초, 캠프 시설은 10초입니다. 이익 계산은 연금술 탭과 같고, 양념과 약병은 상인 값과 경매장 값 중 싼 쪽을 씁니다. 옷감과 독주머니를 직접 모았다면 재료비만큼 더 남습니다.</li>
+    <li>숙련도에 '약'이 붙은 것은 어림값입니다.</li>
+    <li>출처: Wowhead 어획·상자 기록(PewPewShop이 12월 8일에 정리한 값), <a href="https://warcraftmaps.com/gold/fishing" target="_blank" rel="noopener">warcraftmaps 낚시(시간당 횟수, 숙련도)</a>, <a href="https://metabot.gg/ko_KR/wow-forever" target="_blank" rel="noopener">MetaBot.GG(배우는 곳, 상인)</a></li>
+  </ul>
 </section>
 </div>
 
@@ -459,10 +517,12 @@
 <script src="ore.js?v=0e386b0bb"></script>
 <script src="farms.js?v=0927911eb"></script>
 <script src="trade.js?v=b3f77783b"></script>
-<script src="mats.js?v=2c872759b"></script>
+<script src="mats.js?v=6750c54a"></script>
 <script src="recipes.js?v=3a6853c7b"></script>
+<script src="made.js?v=c0ff90a8"></script>
+<script src="aid.js?v=f4fcc8ff"></script>
 <script src="planner.js?v=752a1598b"></script>
-<script src="app.js?v=8f537e82b"></script>
-<script src="money.js?v=4aab5068b"></script>
+<script src="app.js?v=b4a08bd3"></script>
+<script src="money.js?v=edd2d9ab"></script>
 </body>
 </html>

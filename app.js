@@ -25,7 +25,7 @@
   const FIRST = matchMedia('(max-width: 900px)').matches ? 10 : 20; // 연금술 표에 처음 보여줄 개수
 
   const state = {
-    faction: store.get('side', 'alliance'), region: REGIONS[store.get('region', 'kr')] ? store.get('region', 'kr') : 'kr', prices: {}, recipes: [], asOf: null, loadedAt: {}, cache: {},
+    faction: store.get('side', 'alliance'), region: REGIONS[store.get('region', 'kr')] ? store.get('region', 'kr') : 'kr', prices: {}, recipes: [], aid: [], asOf: null, loadedAt: {}, cache: {},
     mine: store.get('mine', { horde: {}, alliance: {} }), zone: store.get('zone', null), manual: null,
     ranking: [], limit: FIRST, hyjal: store.get('hyjal', {}), loadId: 0,
     sort: store.get('sort', 'herb'), alchSort: store.get('alch-sort', 'hourly'), bag: store.get('bag', {}), result: null, zoneName: '',
@@ -182,6 +182,8 @@
 
   // 제작법의 재료비와 판매가를 지금 시세로 다시 계산한다. 기준은 AHledger와 같다: 등록이 10개 이상이면 최저가, 그보다 적으면 중간값.
   // 지금 매물이 없는 재료는 AHledger가 마지막으로 본 값을 쓰고, 병은 상인에게도 살 수 있으므로 둘 중 싼 값을 쓴다.
+  // 재료를 사는 값. 최저가가 중간값의 절반도 안 되면 한두 개뿐인 헐값 매물로 보고 중간값을 쓴다.
+  const bulk = (p) => (state.fresh && p.median && p.minBuyout < p.median / 2 ? p.median : p.minBuyout);
   function reprice(recipes) {
     // 상인이 무제한으로 파는 재료는 경매장이 더 비싸거나 매물이 없으면 상인 값을 쓴다
     recipes = recipes.map((r) => {
@@ -192,8 +194,9 @@
     });
     if (!state.fresh) return recipes;
     const now = (id) => { const p = state.prices[id]; return p?.quantity ? (p.quantity >= 10 ? p.minBuyout : p.median) : null; };
+    const buy = (id) => { const p = state.prices[id]; return p?.quantity >= 10 ? bulk(p) : now(id); };
     return recipes.map((r) => {
-      const reagents = r.reagents.map((x) => ({ ...x, price: VIALS.has(x.id) && x.price ? Math.min(now(x.id) ?? x.price, x.price) : now(x.id) ?? x.price }));
+      const reagents = r.reagents.map((x) => ({ ...x, price: VIALS.has(x.id) && x.price ? Math.min(buy(x.id) ?? x.price, x.price) : buy(x.id) ?? x.price }));
       const unpriced = reagents.filter((x) => x.price == null).map((x) => x.name), sale = now(r.result.id), made = (r.result.qtyMin + r.result.qtyMax) / 2 || 1;
       return { ...r, reagents, unpriced, cost: unpriced.length ? null : reagents.reduce((s, x) => s + x.qty * x.price, 0),
         resultPrice: sale, netValue: sale == null ? null : sale * made * (1 - M.AH_CUT), resultListed: state.prices[r.result.id]?.quantity ?? 0 };
@@ -416,6 +419,12 @@
     if (x.old || x[`old_${state.faction}`]) bits.push('(클래식 자료)');
     return { skill: x.skill, text: bits.join(' '), ah, sold: !!x.id };
   }
+  function aidFrom(id) {
+    const x = window.AID[id];
+    if (!x) return null;
+    const ah = x.book && state.prices[x.book]?.quantity !== 0 && state.prices[x.book]?.minBuyout;
+    return { aid: true, skill: `${x.about ? '약 ' : ''}${x.skill}`, text: x[state.faction] || x.how, ah, sold: !!x.book };
+  }
   function howTo(r, gain) {
     const x = recipeFrom(slugOf(r.result.name));
     if (!x) return null;
@@ -490,9 +499,10 @@
   }
 
   // 재료를 모두 사서 만들어 파는 계산. 추천 제작량은 완성품과 재료 매물의 일정 비율, 하루 판매량(자료가 있을 때), 쓸 골드 가운데 가장 작은 쪽에 맞춘다.
-  function alchPlans() {
-    const setup = num('alch-setup', 0, 60, 5) / 60, share = num('alch-share', 1, 100, 10) / 100, budget = $('alch-budget').value === '' ? Infinity : num('alch-budget', 0, 1e6, 0) * 10000;
-    return priced().map((r) => {
+  // pre는 조건 칸의 앞말로, 연금술은 alch, 응급치료는 aid다.
+  function plansOf(recipes, pre) {
+    const setup = num(`${pre}-setup`, 0, 60, 5) / 60, share = num(`${pre}-share`, 1, 100, 10) / 100, budget = $(`${pre}-budget`).value === '' ? Infinity : num(`${pre}-budget`, 0, 1e6, 0) * 10000;
+    return recipes.map((r) => {
       const { cost } = margin(r), made = (r.result.qtyMin + r.result.qtyMax) / 2 || 1, sale = saleNow(r.result.id);
       if (!sale || !cost) return null;
       const income = sale * made * (1 - M.AH_CUT), gain = income - cost, once = /^Transmute/.test(r.recipe.name);
@@ -507,6 +517,7 @@
       return { r, cost, income, gain, rate: gain / cost, made, once, short, poor, n, total: n * gain, cast, setup, time, hourly: n && !once && time ? n * gain / time : null, mats, share, budget };
     }).filter(Boolean);
   }
+  const alchPlans = () => plansOf(priced(), 'alch');
   // 한 시간 계획: 남은 시간, 골드, 재료 매물 안에서 시간당 이익이 가장 큰 제작품부터 차례로 채운다. 근사 해라 완벽한 최적은 아니다.
   function hourPlan(list) {
     const used = {}, steps = []; let time = 1, gold = list[0]?.budget ?? 0, moved = false;
@@ -535,6 +546,25 @@
   };
   const ALCH_SORT = { hourly: (x) => x.hourly ?? -1e15, total: (x) => x.total, rate: (x) => x.rate, gain: (x) => x.gain };
   const alchSort = () => (ALCH_SORT[state.alchSort] ? state.alchSort : 'hourly');
+  const madeName = (x) => KO[slugOf(x.name)] || nameOf(x.id) || x.name;
+  function drawHour(pre, plan) {
+    $(`${pre}-sum`).replaceChildren(...[['한 시간 이익', `약 ${money(plan.gain)}`], ['필요한 골드', money(plan.cost)], ['걸리는 시간', clock(plan.time)]].map(([k, v]) => el('div', {}, el('dt', { textContent: k }), el('dd', { className: 'gold', textContent: v }))));
+    $(`${pre}-list`).replaceChildren(...plan.steps.map(({ p, n }) => el('li', {}, item(p.r.result.id, madeName(p.r.result)), ` ${n.toLocaleString()}회 `, el('span', { className: 'up', textContent: `+${money(n * p.gain)}` }))));
+    $(pre).hidden = !plan.steps.length;
+  }
+  // 만들어 파는 표의 한 줄. learn은 이름 아래에 붙는 배우는 방법.
+  function planRow(p, learn) {
+    const { r, cost, income, gain, n } = p, hot = spike(r.result.id), sub = (...kids) => el('div', { className: 'aux' }, ...kids);
+    return el('tr', {},
+      el('td', {}, ...product(r.result.id, madeName(r.result)), hot ? el('span', { className: 'spike', textContent: '급등', title: hot }) : null, learn),
+      el('td', {}, ...r.reagents.flatMap((x, i) => [i ? ' ' : '', el('span', { className: 'mat' }, item(x.id, `${madeName(x)} ${x.qty}`), wayTag(x.id))])),
+      el('td', { className: 'n', textContent: money(cost) }), el('td', { className: 'n' }, money(income), p.made > 1 ? sub(`${p.made}개`) : null),
+      el('td', { className: 'n ' + (gain > 0 ? 'up' : 'down') }, money(gain), sub(`${Math.round(p.rate * 100).toLocaleString()}%`)),
+      el('td', { className: 'n' }, ...(n ? [`${n.toLocaleString()}회`, sub(money(n * cost)), sub(p.once ? '대기시간 있음' : clock(p.time))] : [sub(p.short ? `${madeName(p.short)} 매물 부족` : p.poor ? '골드 부족' : '-')])),
+      el('td', { className: 'n gold', textContent: n ? money(p.total) : '-' }),
+      el('td', { className: 'n gold', textContent: p.hourly != null ? money(p.hourly) : '-' }),
+      el('td', { className: 'n' }, (r.resultListed ?? 0).toLocaleString(), r.resultSalesPerDay > 0 ? sub(`하루 약 ${Math.round(r.resultSalesPerDay).toLocaleString()}개 판매`) : null));
+  }
   function drawAlchemy() {
     const herbOnly = $('herb-only').checked, liquid = $('liquid').checked, gainOnly = $('gain-only').checked, key = ALCH_SORT[alchSort()];
     const herbIds = new Set([...Object.values(HERBS).map((h) => h.id), ...HYJAL.map((x) => x[0])]);
@@ -543,26 +573,12 @@
     // 지금 만들 수 없는 것(재료 매물 없음, 골드 부족)은 어느 정렬에서나 뒤로 보낸다
     const list = alchPlans().filter((p) => (!herbOnly || p.r.reagents.some((x) => herbIds.has(x.id))) && (!liquid || (p.r.resultListed || 0) >= 10) && (!gainOnly || p.gain > 0))
       .sort((a, b) => (b.n > 0) - (a.n > 0) || key(b) - key(a) || b.gain - a.gain);
-    const plan = hourPlan(list);
-    $('hour-sum').replaceChildren(...[['한 시간 이익', `약 ${money(plan.gain)}`], ['필요한 골드', money(plan.cost)], ['걸리는 시간', clock(plan.time)]].map(([k, v]) => el('div', {}, el('dt', { textContent: k }), el('dd', { className: 'gold', textContent: v }))));
-    $('hour-list').replaceChildren(...plan.steps.map(({ p, n }) => el('li', {}, item(p.r.result.id, kor(p.r.result.name)), ` ${n.toLocaleString()}회 `, el('span', { className: 'up', textContent: `+${money(n * p.gain)}` }))));
-    $('hour').hidden = !plan.steps.length;
+    drawHour('hour', hourPlan(list));
     const pct = (p) => `${Math.round(p.rate * 100).toLocaleString()}%`, sub = (...kids) => el('div', { className: 'aux' }, ...kids);
     $('alch-top').replaceChildren(...list.filter((p) => p.n > 0 && p.gain > 0).slice(0, 3).map((p, i) => el('li', {}, el('span', { className: 'medal', textContent: String(i + 1) }), icon(p.r.result.id),
       el('div', {}, el('strong', { textContent: kor(p.r.result.name) }), el('div', { className: 'gold-big' }, p.hourly != null ? `시간당 ${money(p.hourly)}` : `+${money(p.total)}`), sub(`${p.n.toLocaleString()}회 제작 · ${clock(p.time)} · 이익 ${money(p.total)}`), sub(`재료비 ${money(p.n * p.cost)} · 이익률 ${pct(p)}`)))));
     const tb = $('alch').tBodies[0];
-    tb.replaceChildren(...list.slice(0, state.limit).map((p) => {
-      const { r, cost, income, gain, n } = p, hot = spike(r.result.id);
-      return el('tr', {},
-        el('td', {}, ...product(r.result.id, kor(r.result.name)), hot ? el('span', { className: 'spike', textContent: '급등', title: hot }) : null, howTo(r, gain)),
-        el('td', {}, ...r.reagents.flatMap((x, i) => [i ? ' ' : '', el('span', { className: 'mat' }, item(x.id, `${kor(x.name)} ${x.qty}`), wayTag(x.id))])),
-        el('td', { className: 'n', textContent: money(cost) }), el('td', { className: 'n' }, money(income), p.made > 1 ? sub(`${p.made}개`) : null),
-        el('td', { className: 'n ' + (gain > 0 ? 'up' : 'down') }, money(gain), sub(pct(p))),
-        el('td', { className: 'n' }, ...(n ? [`${n.toLocaleString()}회`, sub(money(n * cost)), sub(p.once ? '대기시간 있음' : clock(p.time))] : [sub(p.short ? `${kor(p.short.name)} 매물 부족` : p.poor ? '골드 부족' : '-')])),
-        el('td', { className: 'n gold', textContent: n ? money(p.total) : '-' }),
-        el('td', { className: 'n gold', textContent: p.hourly != null ? money(p.hourly) : '-' }),
-        el('td', { className: 'n' }, (r.resultListed ?? 0).toLocaleString(), r.resultSalesPerDay > 0 ? sub(`하루 약 ${Math.round(r.resultSalesPerDay).toLocaleString()}개 판매`) : null));
-    }));
+    tb.replaceChildren(...list.slice(0, state.limit).map((p) => planRow(p, howTo(p.r, p.gain))));
     if (!list.length) tb.append(el('tr', {}, el('td', { colSpan: 9, textContent: state.recipes.length ? '조건에 맞는 제작법이 없습니다. 위의 조건을 바꿔 보세요.' : '연금술 시세를 기다리는 중입니다.' })));
     label($('alch'));
     $('more').hidden = list.length <= state.limit;
@@ -582,7 +598,7 @@
   };
 
   // money.js(채광, 던전, 제작 탭)가 함께 쓰는 것들
-  window.App = { house, market, regionName, $, API, M, COLORS, el, pic, thumb, put, icon, item, items, label, num, money, price, spike, saleNow, options, get, fetchPrices, reprice, state, store, mine, priceInput, showWay, copyWay, alchPlans, hourPlan, kor };
+  window.App = { house, market, regionName, $, API, M, COLORS, el, pic, thumb, put, icon, item, items, label, num, money, price, spike, saleNow, options, get, fetchPrices, reprice, state, store, mine, priceInput, showWay, copyWay, alchPlans, plansOf, hourPlan, drawHour, planRow, vendor, clock, kor };
 
   function pickFaction(f) {
     state.faction = f;
@@ -628,47 +644,56 @@
   };
   // 지금 하나 사는 값: 상인이 팔면 둘 중 싼 쪽
   const buyOne = (id) => {
-    const p = state.prices[id], ah = mine()[id] ?? (p?.quantity === 0 ? null : p?.minBuyout ?? price(id));
+    const p = state.prices[id], ah = mine()[id] ?? (p?.quantity === 0 ? null : (p && bulk(p)) ?? price(id));
     return vendor(id) ? Math.min(ah ?? Infinity, vendor(id)) : ah ?? null;
   };
   const HERB_ZONES = {}; // 약초마다 자리가 많은 지역 순
   for (const z of Object.values(ZONES)) for (const [h, v] of Object.entries(z.herbs)) (HERB_ZONES[h] ||= []).push([z.name, v.pins.length]);
+  const FISH = new Map(); // 낚아서 얻는 것마다 [지역, 어획 비율(%)]
+  for (const z of window.FISH_DATA.zones) for (const [id, s] of Object.entries(z.items)) FISH.set(+id, [...(FISH.get(+id) || []), [z.name, s]]);
   // 구하는 곳: 상인, 경매장, 직접 만들기, 채집이나 드롭
   function sources(id) {
     const m = window.HERB_MATS[id] || {}, p = state.prices[id], rows = [], herb = byId[id];
     const row = (k, ...v) => rows.push(el('div', { className: 'src' }, el('b', { textContent: k }), el('span', {}, ...v)));
     if (m.vendor) row('상인', `${m.pack > 1 ? `${m.pack}개 ${money(m.vendor * m.pack)}` : money(m.vendor)} · ${m.by[state.faction]}`);
     row('경매장', p?.minBuyout && p.quantity !== 0 ? `최저가 ${money(p.minBuyout)}${p.quantity ? ` · ${p.quantity.toLocaleString()}개 등록` : ''}` : '지금 매물 없음');
-    for (const [how, n, mats, note] of m.make || []) {
-      const each = mats.map(([i, q]) => (buyOne(i) == null ? null : buyOne(i) * q)), cost = each.includes(null) ? null : each.reduce((a, b) => a + b, 0) / n;
-      const buy = buyOne(id);
-      row('만들기', `${mats.map(([i, q]) => `${nameOf(i)} ${q}`).join(' + ')} → ${n}개`, el('small', { textContent: ` ${how}${note ? `, ${note}` : ''}` }),
-        cost == null ? null : el('small', { className: buy != null && cost < buy ? 'up' : '', textContent: ` · 재료값 개당 ${money(cost)}${buy == null ? '' : cost < buy ? ', 사는 것보다 쌈' : ', 사는 편이 쌈'}` }));
-    }
     if (herb && HERB_ZONES[herb]) row('캐기', HERB_ZONES[herb].sort((a, b) => b[1] - a[1]).slice(0, 3).map((x) => x[0]).join(', '));
     else if (HYJAL.some((x) => x[0] === id)) row('캐기', '하이잘 산 약초채집');
+    else if (FISH.has(id)) row('낚기', FISH.get(id).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([z, s]) => `${z} ${s}%`).join(', '));
     else if (m.from) row('얻기', m.from);
     return rows;
+  }
+  // 직접 만드는 법: 들어가는 재료를 아이콘, 개수, 지금 사는 값과 함께 늘어놓는다
+  function makes(id) {
+    const list = window.HERB_MATS[id]?.make?.map(([how, n, mats, note]) => [note ? `${how}, ${note}` : how, n, mats])
+      || (window.MADE[id] || []).map(([prof, n, mats, about]) => { const at = window.CRAFT_RECIPES[id]?.[1]; return [prof === '연금술' || prof === '응급치료' ? prof : `${prof} ${at ?? (about ? `약 ${about}` : '')}`.trim(), n, mats]; });
+    const buy = buyOne(id);
+    return list.map(([how, n, mats]) => {
+      const rows = [...mats].sort((a, b) => !!vendor(a[0]) - !!vendor(b[0])).map(([i, q]) => ({ i, q, cost: buyOne(i) == null ? null : buyOne(i) * q }));
+      const cost = rows.some((x) => x.cost == null) ? null : rows.reduce((s, x) => s + x.cost, 0) / n;
+      return el('div', { className: 'make-box' }, el('div', { className: 'src-h' }, `만드는 재료${n > 1 ? ` (${n}개 나옴)` : ''}`, el('small', { textContent: how })),
+        ...rows.map(({ i, q, cost: c }) => el('div', { className: 'src-m' }, el('span', {}, icon(i), `${nameOf(i) || `아이템 ${i}`} `, el('b', { textContent: `${q}개` }), wayTag(i)), el('span', { textContent: c == null ? '매물 없음' : money(c) }))),
+        cost == null ? null : el('div', { className: 'src-m sum' }, el('span', { textContent: n > 1 ? '재료값(1개당)' : '재료값' }), el('span', { className: buy != null && cost < buy ? 'up' : '', textContent: `${money(cost)}${buy == null ? '' : cost < buy ? ' · 사는 것보다 쌈' : ' · 사는 편이 쌈'}` })));
+    });
   }
   function showTip(img) {
     const id = +img.dataset.item, herb = HERBS[byId[id]], p = price(id);
     const recipe = state.recipes.find((r) => r.result.id === id), used = recipe ? null : state.recipes.flatMap((r) => r.reagents).find((x) => x.id === id);
-    const learn = recipeFrom(window.HERB_MADE[id]);
-    const kind = herb ? `약초 · 약초채집 숙련도 ${herb.skill}` : MATS[id] ? '약초를 캘 때 나오는 재료' : recipe ? `연금술 숙련도 ${skillOf(recipe)}` : learn ? `연금술 숙련도 ${learn.skill}` : '제작 재료';
+    const learn = recipeFrom(window.HERB_MADE[id]) || aidFrom(id), box = makes(id), craft = learn?.aid ? '응급치료' : '연금술';
+    const kind = herb ? `약초 · 약초채집 숙련도 ${herb.skill}` : MATS[id] ? '약초를 캘 때 나오는 재료' : recipe ? `연금술 숙련도 ${skillOf(recipe)}` : learn ? `${craft} 숙련도 ${learn.skill}` : FISH.has(id) ? '낚시로 얻는 것' : window.MADE[id] ? `${window.MADE[id][0][0]} 제작품` : '제작 재료';
     tip.replaceChildren(
       el('img', { src: img.src, alt: '', width: 40, height: 40, referrerPolicy: 'no-referrer' }),
       el('div', {}, el('strong', { textContent: nameOf(id) }), el('div', { className: 'dim', textContent: kind }),
         (recipe || learn) && effect(id) ? el('div', { className: 'fx', textContent: effect(id) }) : null,
         p && !vendor(id) ? el('div', { className: 'gold', textContent: `개당 ${money(p)}` }) : null,
-        // 물약은 들어가는 재료를, 재료는 구하는 곳을 보여준다
-        ...(recipe && effect(id) && !window.HERB_MATS[id] ? [el('div', { className: 'src-h', textContent: `재료${recipe.result.qtyMin > 1 ? ` (${recipe.result.qtyMin}개 분량)` : ''}` }),
-          ...recipe.reagents.map((x) => el('div', { className: 'src-m' }, el('span', {}, `${kor(x.name)} ${x.qty}`, wayTag(x.id)), el('span', { textContent: buyOne(x.id) == null ? '매물 없음' : money(buyOne(x.id) * x.qty) })))]
-          : byId[id] || MATS[id] || window.HERB_MATS[id] || used || recipe ? sources(id) : []),
-        learn ? el('div', { className: 'src' }, el('b', { textContent: '도안' }), el('span', {}, learn.text, learn.sold ? el('small', { className: learn.ah ? 'up' : '', textContent: learn.ah ? ` · 경매장 ${money(learn.ah)}` : ' · 경매장 매물 없음' }) : null)) : null));
+        // 만들 수 있는 것은 들어가는 재료를, 재료로 쓰는 것은 구하는 곳도 보여준다
+        ...box, ...(byId[id] || MATS[id] || window.HERB_MATS[id] || used || FISH.has(id) || (recipe && !effect(id)) ? sources(id) : []),
+        learn ? el('div', { className: 'src' }, el('b', { textContent: learn.aid && !learn.sold ? '배우기' : '도안' }), el('span', {}, learn.text, learn.sold ? el('small', { className: learn.ah ? 'up' : '', textContent: learn.ah ? ` · 경매장 ${money(learn.ah)}` : ' · 경매장 매물 없음' }) : null)) : null));
     tip.hidden = false; tip.at = img;
     const a = img.getBoundingClientRect(), b = tip.getBoundingClientRect(), W = document.documentElement.clientWidth;
     tip.style.left = `${Math.max(8, Math.min(a.left, W - b.width - 8))}px`;
-    tip.style.top = `${a.bottom + 8 + b.height > innerHeight && a.top > b.height + 8 ? a.top - b.height - 8 : a.bottom + 8}px`;
+    // 아래, 위 순으로 자리를 찾고 둘 다 좁으면 화면 안에 들어오게 올린다
+    tip.style.top = `${a.bottom + 8 + b.height <= innerHeight ? a.bottom + 8 : a.top > b.height + 8 ? a.top - b.height - 8 : Math.max(8, innerHeight - b.height - 8)}px`;
   }
   const iconAt = (e) => e.target.closest?.('.ic');
   let touch = false;
