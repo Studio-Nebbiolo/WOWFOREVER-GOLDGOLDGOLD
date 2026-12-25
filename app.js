@@ -1,0 +1,275 @@
+(() => {
+  const { herbs: HERBS, zones: ZONES, ko: KO } = window.HERB_DATA;
+  const M = window.HerbModel;
+  const API = 'https://api.ahledger.com/v1';
+  const $ = (id) => document.getElementById(id);
+  const HYJAL = [[248823, '악몽풀'], [248821, '악마현자'], [248822, '죽음 연꽃']];
+  const COLORS = ['#ff6b5e', '#ffd23f', '#4dd4ff', '#8cff66', '#d68bff', '#ff9d2e', '#ffffff', '#ff8fc7', '#5e8bff', '#2fe0b0'];
+  const byId = Object.fromEntries(Object.entries(HERBS).map(([s, h]) => [h.id, s]));
+
+  const store = {
+    get(k, f) { try { return JSON.parse(localStorage.getItem('herbcalc.' + k)) ?? f; } catch { return f; } },
+    set(k, v) { try { localStorage.setItem('herbcalc.' + k, JSON.stringify(v)); } catch { /* 저장 불가 환경 */ } },
+  };
+  const FIELDS = ['skill', 'level', 'mount', 'gather', 'competition', 'detour', 'basis', 'kelp'];
+  const saved = store.get('settings', {});
+  for (const f of FIELDS) if (f in saved) { if (f === 'kelp') $(f).checked = saved[f]; else $(f).value = saved[f]; }
+
+  const state = {
+    faction: store.get('faction', 'horde'), prices: {}, recipes: [], asOf: null, loadedAt: {}, cache: {},
+    mine: store.get('mine', { horde: {}, alliance: {} }), zone: store.get('zone', null), manual: null,
+    ranking: [], limit: 20, hyjal: store.get('hyjal', {}), loadId: 0,
+  };
+
+  const slugOf = (n) => n.toLowerCase().replace(/'/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  const kor = (n) => KO[slugOf(n)] || n;
+  const el = (tag, props = {}, ...kids) => {
+    const e = Object.assign(document.createElement(tag), props);
+    e.append(...kids.filter((k) => k != null));
+    return e;
+  };
+  const num = (id, lo, hi, dflt) => {
+    const v = parseFloat($(id).value);
+    return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : dflt;
+  };
+
+  function money(c) {
+    const neg = c < 0; c = Math.round(Math.abs(c));
+    const g = Math.floor(c / 10000), s = Math.floor((c % 10000) / 100), k = c % 100;
+    let t;
+    if (g >= 100) t = `${g.toLocaleString()}골드`;
+    else if (g) t = s ? `${g}골드 ${s}실버` : `${g}골드`;
+    else if (s) t = k ? `${s}실버 ${k}코퍼` : `${s}실버`;
+    else t = `${k}코퍼`;
+    return (neg ? '-' : '') + t;
+  }
+  const silver = (c) => String(+(c / 100).toFixed(2));
+
+  const mine = () => state.mine[state.faction];
+  const price = (id) => {
+    if (mine()[id] != null) return mine()[id];
+    const p = state.prices[id];
+    return p ? p[$('basis').value] ?? p.median ?? p.minBuyout : null;
+  };
+  // 지금 최저가가 7일 중간값보다 40% 넘게 비싸면 일시적 급등으로 본다.
+  const spike = (id) => { const p = state.prices[id]; return !!(p && p.median7d && p.minBuyout > p.median7d * 1.4); };
+  const options = () => ({
+    mount: +$('mount').value, gather: num('gather', 1, 600, 15),
+    competition: num('competition', 0, 90, 30) / 100, detour: 1 + num('detour', 0, 200, 20) / 100,
+  });
+  const eligible = (z) => {
+    const skill = num('skill', 1, 400, 300);
+    return Object.keys(z.herbs).filter((h) => HERBS[h].skill <= skill && (h !== 'stranglekelp' || $('kelp').checked));
+  };
+
+  function status(text, warn) {
+    $('status').textContent = text; $('status').className = warn ? 'warn' : '';
+  }
+
+  // 한 줄에 한 아이템: id:중간값:최저가:수량:7일 중간값:30일 중간값:...
+  function parseTable(text) {
+    const lines = text.split('\n'), head = lines[0].split('|');
+    if (head[0] !== 'AHL1') throw new Error('시세 형식이 바뀌어 읽을 수 없습니다');
+    const prices = {};
+    for (const line of lines.slice(1)) {
+      const [id, median, minBuyout, quantity, median7d] = line.split(':').map((x) => (x === '' ? null : +x));
+      if (id) prices[id] = { median, minBuyout, quantity, median7d };
+    }
+    return { prices, asOf: +head[2] * 1000 };
+  }
+
+  async function get(url, type) {
+    const r = await fetch(url);
+    if (r.status === 429) throw new Error(`요청 한도를 넘었습니다. ${r.headers.get('retry-after') || 60}초 뒤에 새로고침하세요`);
+    if (!r.ok) throw new Error(`시세 서버가 ${r.status} 오류를 돌려줬습니다`);
+    return r[type]();
+  }
+
+  async function load(force) {
+    const f = state.faction, id = ++state.loadId;
+    const hit = state.cache[f];
+    if (!force && hit && Date.now() - hit.at < 15 * 60e3) return apply(hit);
+    status('시세를 불러오는 중');
+    const market = `forever.pvp.${f}.kr`;
+    const [table, craft] = await Promise.allSettled([
+      get(`${API}/pricetable/${market}`, 'text').then(parseTable), get(`${API}/crafting/${market}?profession=Alchemy`, 'json'),
+    ]);
+    if (id !== state.loadId) return; // 그사이 진영을 바꿨다
+    if (table.status === 'rejected') {
+      if (hit) apply(hit); else apply({ prices: {}, recipes: [], asOf: null });
+      const why = table.reason instanceof TypeError ? '인터넷 연결을 확인하세요' : table.reason.message;
+      return status(`시세를 불러오지 못했습니다. ${why}.`, true);
+    }
+    const { prices, asOf } = table.value;
+    const ok = craft.status === 'fulfilled';
+    const entry = { at: Date.now(), prices, asOf, recipes: ok ? craft.value.recipes : [], page: ok && craft.value.attribution?.url };
+    if (ok) state.cache[f] = entry;
+    apply(entry);
+    if (!ok) status('약초 시세는 받았지만 연금술 시세를 불러오지 못했습니다. 새로고침하세요.', true);
+  }
+
+  function apply(e) {
+    Object.assign(state, { prices: e.prices, recipes: e.recipes, asOf: e.asOf, manual: null });
+    if (e.page && /^https:\/\/ahledger\.com\//.test(e.page)) $('ahl').href = e.page;
+    if (e.asOf) {
+      const h = (Date.now() - new Date(e.asOf)) / 36e5;
+      const age = h < 1 ? '1시간 이내' : h < 48 ? `${Math.round(h)}시간 전` : `${Math.round(h / 24)}일 전`;
+      status(`경매장 스캔: ${age}` + (h > 48 ? '. 지금 가격과 다를 수 있습니다' : ''), h > 48);
+    } else status('이 경매장의 시세가 없습니다', true);
+    update();
+  }
+
+  function update() {
+    const opt = options(), level = num('level', 1, 60, 60);
+    state.ranking = ZONES
+      .filter((z) => parseInt(z.level || '1', 10) <= level)
+      .map((z) => ({ z, r: M.best(z, eligible(z), HERBS, price, opt) }))
+      .filter((x) => x.r && x.r.gold > 0)
+      .sort((a, b) => b.r.gold - a.r.gold);
+    if (!state.ranking.some((x) => x.z.slug === state.zone)) { state.zone = state.ranking[0]?.z.slug || null; state.manual = null; }
+    drawRank(); drawZone(); drawAlchemy(); drawHyjal();
+  }
+
+  function drawRank() {
+    $('rank').replaceChildren(...state.ranking.map(({ z, r }, i) => {
+      const b = el('button', { type: 'button', onclick: () => { state.zone = z.slug; state.manual = null; store.set('zone', z.slug); drawRank(); drawZone(); } },
+        el('span', { className: 'no', textContent: i + 1 }),
+        el('span', { className: 'zn' }, z.name + ' ', el('span', { textContent: z.level })),
+        el('span', { className: 'gold', textContent: money(r.gold) }),
+        el('span', { className: 'hb', textContent: r.rows.map((x) => HERBS[x.slug].name).join(', ') }));
+      b.setAttribute('aria-current', z.slug === state.zone);
+      return el('li', {}, b);
+    }));
+    if (!state.ranking.length) $('rank').append(el('li', { className: 'note', textContent: '조건에 맞는 지역이 없습니다. 숙련도와 레벨을 확인하세요.' }));
+  }
+
+  function drawZone() {
+    const hit = state.ranking.find((x) => x.z.slug === state.zone);
+    const tb = $('herbs').tBodies[0];
+    if (!hit) {
+      $('zone-h').textContent = '표시할 지역이 없습니다'; $('zone-gold').textContent = '';
+      for (const id of ['facts', 'map', 'map-credit', 'craft-here']) $(id).replaceChildren();
+      tb.replaceChildren(); return;
+    }
+    const { z } = hit, opt = options();
+    let set = hit.r.herbs, r = hit.r;
+    if (state.manual) { set = state.manual; r = M.simulate(z, set, HERBS, price, opt, M.twoOpt(M.subset(z, set))); }
+    const color = Object.fromEntries(Object.keys(z.herbs).map((h, i) => [h, COLORS[i % COLORS.length]]));
+
+    $('zone-h').textContent = z.name;
+    $('zone-gold').textContent = `시간당 ${money(r.gold)}`;
+    $('facts').replaceChildren(...[
+      ['지역 레벨', z.level || '-'], ['한 바퀴', set.size ? `${Math.round(r.lap / 60)}분` : '-'],
+      ['동선', `${(r.metres / 1000).toFixed(1)}km`], ['시간당 채집', `${Math.round(r.nodes)}회`],
+    ].map(([k, v]) => el('div', {}, el('dt', { textContent: k }), el('dd', { textContent: v }))));
+
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 300 200'); svg.setAttribute('role', 'img');
+    svg.setAttribute('aria-label', `${z.name} 약초 지점과 추천 동선`);
+    const node = (t, a) => { const n = document.createElementNS(svg.namespaceURI, t); for (const k in a) n.setAttribute(k, a[k]); return n; };
+    if (r.path.length > 1) svg.append(node('path', { d: 'M' + r.path.map((p) => `${p[0] * 3} ${p[1] * 2}`).join('L') + 'Z' }));
+    for (const [x, y, h] of r.path) {
+      const c = node('circle', { cx: x * 3, cy: y * 2, r: h === 'black-lotus' ? 3 : 2, fill: color[h] });
+      const t = node('title', {}); t.textContent = `${HERBS[h].name} ${x}, ${y}`; c.append(t); svg.append(c);
+    }
+    const img = el('img', { src: 'https://metabot.gg' + z.img, alt: '', referrerPolicy: 'no-referrer', onerror() { this.remove(); } });
+    $('map').replaceChildren(img, svg);
+    $('map-credit').replaceChildren('좌표와 지도: ', el('a', { href: `https://metabot.gg/ko_KR/wow-forever/zones/${z.slug}`, textContent: `MetaBot.GG ${z.name}` }), '. 점에 마우스를 올리면 좌표가 나옵니다.');
+
+    const rows = Object.fromEntries(r.rows.map((x) => [x.slug, x]));
+    tb.replaceChildren(...eligible(z).sort((a, b) => (rows[b]?.income ?? -1) - (rows[a]?.income ?? -1)).map((h) => {
+      const id = HERBS[h].id, on = set.has(h), p = price(id);
+      const box = el('input', { type: 'checkbox', checked: on, onchange() {
+        const s = new Set(set); if (this.checked) s.add(h); else s.delete(h); state.manual = s; drawZone();
+      } });
+      const dot = el('span', { className: 'dot' }); dot.style.background = color[h];
+      return el('tr', { className: on ? '' : 'off' },
+        el('td', {}, el('label', {}, box, dot, HERBS[h].name, spike(id) ? el('span', { className: 'spike', textContent: '급등', title: `지금 최저가 ${money(state.prices[id].minBuyout)}, 7일 중간값 ${money(state.prices[id].median7d)}` }) : null)),
+        el('td', { className: 'n' }, priceInput(id, HERBS[h].name, p), ' 실버'),
+        el('td', { className: 'n', textContent: on ? `${rows[h].qty < 10 ? rows[h].qty.toFixed(1) : Math.round(rows[h].qty)}개` : '-' }),
+        el('td', { className: 'n gold', textContent: on ? money(rows[h].income) : '-' }));
+    }));
+    drawCraftHere(r);
+  }
+
+  function priceInput(id, name, p) {
+    const i = el('input', { type: 'number', min: 0, step: 'any', className: 'price' + (mine()[id] != null ? ' mine' : ''), value: p == null ? '' : silver(p), onchange() {
+      const v = parseFloat(this.value);
+      if (Number.isFinite(v) && v >= 0) mine()[id] = Math.round(v * 100); else delete mine()[id];
+      store.set('mine', state.mine);
+      const keep = state.manual; update(); if (keep) { state.manual = keep; drawZone(); }
+    } });
+    i.setAttribute('aria-label', `${name} 개당 시세(실버)`);
+    return i;
+  }
+
+  // 결과물 수령액 - 재료비. 직접 고친 약초 시세가 있으면 재료비에도 반영한다.
+  function margin(r) {
+    const cost = r.reagents.reduce((s, x) => s + x.qty * (mine()[x.id] ?? x.price), 0);
+    return { cost, gain: r.netValue - cost };
+  }
+  const priced = () => state.recipes.filter((r) => r.netValue != null && r.cost != null && !r.unpriced?.length);
+
+  function drawCraftHere(res) {
+    const have = Object.fromEntries(res.rows.map((x) => [HERBS[x.slug].id, x.qty]));
+    const list = priced().filter((r) => (r.resultListed || 0) >= 10).map((r) => {
+      const h = r.reagents.filter((x) => byId[x.id]);
+      if (!h.length || !h.every((x) => have[x.id])) return null;
+      const n = Math.min(...h.map((x) => have[x.id] / x.qty)), { gain } = margin(r);
+      return { r, n, total: n * gain };
+    }).filter((x) => x && x.total > 0 && x.n >= 0.5).sort((a, b) => b.total - a.total).slice(0, 5);
+    $('craft-here').replaceChildren(el('h3', { textContent: '여기서 캔 약초로 만들면 좋은 것' }));
+    if (!list.length) return $('craft-here').append(el('p', { className: 'note', textContent: '지금 시세로는 만들어 팔아도 약초를 그냥 파는 것보다 이득인 물약이 없습니다.' }));
+    $('craft-here').append(
+      el('p', { className: 'note', textContent: '한 시간 채집분을 그 물약에 모두 썼을 때, 약초로 파는 것보다 더 버는 금액입니다. 약초 외 재료는 사는 것으로 계산합니다.' }),
+      el('ul', {}, ...list.map(({ r, n, total }) => el('li', {}, `${kor(r.result.name)} ${n < 10 ? n.toFixed(1) : Math.floor(n)}회 `, el('span', { className: 'gold', textContent: `+${money(total)}` }), ` (등록 ${r.resultListed}개)`))));
+  }
+
+  function drawAlchemy() {
+    const herbOnly = $('herb-only').checked, liquid = $('liquid').checked;
+    const herbIds = new Set([...Object.values(HERBS).map((h) => h.id), ...HYJAL.map((x) => x[0])]);
+    const list = priced()
+      .filter((r) => (!herbOnly || r.reagents.some((x) => herbIds.has(x.id))) && (!liquid || (r.resultListed || 0) >= 10))
+      .map((r) => ({ r, ...margin(r) })).sort((a, b) => b.gain - a.gain);
+    const tb = $('alch').tBodies[0];
+    tb.replaceChildren(...list.slice(0, state.limit).map(({ r, cost, gain }) => el('tr', {},
+      el('td', { textContent: kor(r.result.name) }),
+      el('td', { textContent: r.reagents.map((x) => `${kor(x.name)} ${x.qty}`).join(', ') }),
+      el('td', { className: 'n', textContent: money(cost) }), el('td', { className: 'n', textContent: money(r.netValue) }),
+      el('td', { className: 'n ' + (gain > 0 ? 'up' : 'down'), textContent: money(gain) }),
+      el('td', { className: 'n', textContent: cost ? `${Math.round((gain / cost) * 100)}%` : '-' }),
+      el('td', { className: 'n', textContent: r.resultListed ?? '-' }))));
+    if (!list.length) tb.append(el('tr', {}, el('td', { colSpan: 7, textContent: '표시할 제작법이 없습니다.' })));
+    $('more').hidden = list.length <= state.limit;
+  }
+
+  function drawHyjal() {
+    $('hyjal').replaceChildren(...HYJAL.map(([id, name]) => {
+      const p = price(id);
+      return el('label', {}, `${name} (개당 ${p ? money(p) : '시세 없음'})`, el('span', {}, el('input', { type: 'number', min: 0, value: state.hyjal[id] ?? 0, oninput() {
+        state.hyjal[id] = Math.max(0, parseFloat(this.value) || 0); store.set('hyjal', state.hyjal); sumHyjal();
+      } }), ' 개'));
+    }));
+    sumHyjal();
+  }
+  const sumHyjal = () => {
+    $('hyjal-gold').textContent = money(HYJAL.reduce((s, [id]) => s + (state.hyjal[id] || 0) * (price(id) || 0), 0) * (1 - M.AH_CUT));
+  };
+
+  function pickFaction(f) {
+    state.faction = f; store.set('faction', f);
+    for (const b of document.querySelectorAll('[data-faction]')) b.setAttribute('aria-pressed', b.dataset.faction === f);
+    load();
+  }
+
+  for (const b of document.querySelectorAll('[data-faction]')) b.onclick = () => pickFaction(b.dataset.faction);
+  for (const f of FIELDS) $(f).addEventListener('change', () => {
+    store.set('settings', Object.fromEntries(FIELDS.map((k) => [k, k === 'kelp' ? $(k).checked : $(k).value])));
+    state.manual = null; update();
+  });
+  $('refresh').onclick = () => load(true);
+  $('auto').onclick = () => { state.manual = null; drawZone(); };
+  $('herb-only').onchange = $('liquid').onchange = () => { state.limit = 20; drawAlchemy(); };
+  $('more').onclick = () => { state.limit += 40; drawAlchemy(); };
+  pickFaction(state.faction === 'alliance' ? 'alliance' : 'horde');
+})();

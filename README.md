@@ -1,0 +1,28 @@
+# 와우 포에버 약초 수익 계산기
+
+한국 PvP 서버(호드/얼라이언스) 경매장 시세와 약초 생성 지점으로 지역별 시간당 채집 수익과 연금술 제작 이익을 추정합니다.
+
+## 실행
+
+`index.html`을 브라우저로 엽니다. 설치나 빌드는 필요 없고, 시세를 받으려면 인터넷 연결이 필요합니다.
+
+## 파일
+
+- `index.html`, `style.css`, `app.js`: 화면과 시세 불러오기
+- `model.js`: 수익 계산식
+- `data.js`: 약초 좌표, 동시 생성 수, 한국어 아이템 이름
+- `build_data.py`: 저장해 둔 MetaBot 약초 지도 페이지에서 `data.js`를 만드는 스크립트
+
+## 한계
+
+- 수익은 실측이 아니라 추정치입니다. 생성 지점과 재생성 시간은 클래식 데이터라 포에버와 다를 수 있습니다.
+- 채집 1회당 평균 4개로 계산합니다(2026년 12월 17일 핫픽스 기준).
+- 시세는 플레이어가 올린 스캔이라 몇 시간에서 며칠 늦을 수 있습니다.
+- 하이잘 산은 공개된 좌표가 없어 순위에서 빠져 있습니다.
+
+## 데이터 출처
+
+- 시세: [Prices from AHledger](https://ahledger.com/). 개인 용도와 무료 커뮤니티 도구는 출처 표기 조건으로 무료이고, 수익을 내는 서비스에는 [상업 라이선스](https://ahledger.com/developers)가 필요합니다.
+- 약초 좌표와 지도: [MetaBot.GG 약초·광석 지도](https://metabot.gg/ko_KR/wow-forever/map/farming). 재사용하려면 출처 링크를 남겨야 합니다.
+
+Blizzard Entertainment와 무관한 개인 도구입니다. World of Warcraft 관련 상표와 자료의 권리는 Blizzard Entertainment에 있습니다.

@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>약초 수익 계산기 - 와우 포에버 한국 PvP</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div>
+    <h1>약초 수익 계산기</h1>
+    <p class="sub">와우 포에버 한국 PvP 서버</p>
+  </div>
+  <div class="seg" role="group" aria-label="진영">
+    <button type="button" data-faction="horde">호드</button>
+    <button type="button" data-faction="alliance">얼라이언스</button>
+  </div>
+  <div class="status">
+    <span id="status" role="status">시세를 불러오는 중</span>
+    <button type="button" id="refresh">새로고침</button>
+  </div>
+</header>
+
+<section class="settings" aria-label="계산 조건">
+  <label>약초채집 숙련도 <input id="skill" type="number" min="1" max="315" value="300"></label>
+  <label>캐릭터 레벨 <input id="level" type="number" min="1" max="60" value="60"></label>
+  <label>이동 속도
+    <select id="mount">
+      <option value="1">도보</option>
+      <option value="1.6" selected>탈것 60%</option>
+      <option value="2">탈것 100%</option>
+    </select>
+  </label>
+  <label>채집당 소요 <span><input id="gather" type="number" min="3" max="120" value="15"> 초</span></label>
+  <label>경쟁자에게 뺏기는 비율 <span><input id="competition" type="number" min="0" max="90" step="5" value="30"> %</span></label>
+  <label>지형 우회 <span><input id="detour" type="number" min="0" max="100" step="5" value="20"> %</span></label>
+  <label>판매가 기준
+    <select id="basis">
+      <option value="median7d" selected>7일 중간값</option>
+      <option value="minBuyout">지금 최저가</option>
+      <option value="median">지금 중간값</option>
+    </select>
+  </label>
+  <label class="check"><input id="kelp" type="checkbox"> 갈래물풀(수중) 포함</label>
+</section>
+
+<main>
+  <section class="rank" aria-labelledby="rank-h">
+    <h2 id="rank-h">지역별 예상 수익 <small>시간당, 수수료 제외 후</small></h2>
+    <ol id="rank"></ol>
+  </section>
+
+  <section class="detail" aria-labelledby="zone-h">
+    <div class="zone-head">
+      <h2 id="zone-h">지역을 고르세요</h2>
+      <p id="zone-gold" class="gold-big"></p>
+    </div>
+    <dl id="facts" class="facts"></dl>
+    <div class="map" id="map"></div>
+    <p class="credit" id="map-credit"></p>
+    <div class="herb-head">
+      <h3>채집할 약초</h3>
+      <button type="button" id="auto">추천 조합으로</button>
+    </div>
+    <div class="scroll"><table id="herbs">
+      <thead><tr><th>약초</th><th class="n">개당 시세</th><th class="n">시간당 수량</th><th class="n">시간당 수익</th></tr></thead>
+      <tbody></tbody>
+    </table></div>
+    <p class="note">시세 칸을 고치면 내가 본 가격으로 다시 계산합니다. 비우면 API 시세로 돌아갑니다.</p>
+    <div id="craft-here"></div>
+  </section>
+</main>
+
+<section class="block" aria-labelledby="hyjal-h">
+  <h2 id="hyjal-h">하이잘 산 신규 약초</h2>
+  <p class="note">공개된 좌표가 없어 자동 계산에서 빠져 있습니다. 한 시간 동안 캔 개수를 넣으면 수익을 계산합니다.</p>
+  <div class="hyjal" id="hyjal"></div>
+  <p>시간당 <strong id="hyjal-gold" class="gold">0골드</strong></p>
+</section>
+
+<section class="block" aria-labelledby="alch-h">
+  <div class="herb-head">
+    <h2 id="alch-h">연금술 제작 수익</h2>
+    <div class="filters">
+      <label class="check"><input id="herb-only" type="checkbox" checked> 약초가 들어가는 것만</label>
+      <label class="check"><input id="liquid" type="checkbox" checked> 등록 10개 이상만</label>
+    </div>
+  </div>
+  <p class="note">가장 최근 스캔 가격으로 재료를 전부 샀을 때 1회 제작 이익입니다. 이익이 0보다 크면 약초를 그냥 파는 것보다 만들어 파는 쪽이 낫습니다. 등록 수가 적은 물건은 호가만 높고 안 팔릴 수 있습니다.</p>
+  <div class="scroll"><table id="alch">
+    <thead><tr><th>제작품</th><th>재료</th><th class="n">재료비</th><th class="n">판매 수령액</th><th class="n">이익</th><th class="n">이익률</th><th class="n">등록 수</th></tr></thead>
+    <tbody></tbody>
+  </table></div>
+  <button type="button" id="more">더 보기</button>
+</section>
+
+<section class="block method">
+  <h2>계산 방법과 한계</h2>
+  <ul>
+    <li>실측이 아니라 추정입니다. 생성 지점, 동시 생성 수, 재생성 시간(5분, 검은 연꽃 1시간)은 클래식 월드 데이터이며 포에버에서 바뀌었을 수 있습니다.</li>
+    <li>약초를 캐면 재생성 시간이 지난 뒤 같은 묶음의 무작위 지점에 다시 나온다고 보고, 고른 약초의 지점을 한 바퀴 도는 동선으로 시간당 채집 횟수를 구합니다.</li>
+    <li>채집 1회에 평균 4개(2~6개)로 계산합니다. 2026년 12월 17일 핫픽스로 두 배가 된 수치입니다. 검은 연꽃은 1개, 고급 약초에서 덤으로 나오는 검은 연꽃은 2%(공지 1~3%)로 잡았습니다.</li>
+    <li>주름진 이끼, 장미갓, 가시덩굴 같은 희귀 재료는 확률이 공개되지 않아 뺐습니다. 실제 수익은 이만큼 더 높을 수 있습니다.</li>
+    <li>시세는 플레이어가 애드온으로 올린 스캔이라 몇 시간에서 며칠 늦을 수 있고, 스캔마다 값이 크게 다르기도 합니다. 그래서 약초는 7일 중간값을 기본으로 씁니다. 팔기 전에 게임 안 가격을 확인하고, 다르면 시세 칸을 고치세요.</li>
+    <li>한 번에 많이 올리면 가격이 떨어집니다. 등록 보증금과 유찰도 계산에 없습니다.</li>
+  </ul>
+  <p class="credit">시세: <a id="ahl" href="https://ahledger.com/">Prices from AHledger</a>. 약초 좌표: <a href="https://metabot.gg/ko_KR/wow-forever/map/farming">MetaBot.GG 약초·광석 지도</a>. Blizzard Entertainment와 무관한 개인용 도구입니다.</p>
+</section>
+
+<script src="data.js"></script>
+<script src="model.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
