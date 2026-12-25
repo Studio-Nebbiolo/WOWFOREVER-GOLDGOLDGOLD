@@ -140,8 +140,8 @@ th, td { padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align:
 .dot { width: 11px; height: 11px; border-radius: 50%; border: 1px solid #10201a; flex: none; }
 .price { width: 104px; text-align: right; }
 .price.mine { border-color: var(--accent); background: var(--accent-soft); }
-:is(#alch, #aid-list) td:first-child { font-weight: 600; min-width: 130px; }
-:is(#alch, #aid-list) td:nth-child(2) { color: var(--dim); font-size: 13px; min-width: 220px; }
+:is(#alch, #aid-list, #craft, #enchant) td:first-child { font-weight: 600; min-width: 130px; }
+:is(#alch, #aid-list, #craft, #enchant) td:nth-child(2) { color: var(--dim); font-size: 13px; min-width: 220px; }
 .up { color: var(--up); font-weight: 600; } .down { color: var(--bad); }
 #more { margin-top: 12px; }
 [hidden] { display: none !important; }
@@ -154,7 +154,7 @@ th, td { padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align:
 .how { font-weight: 400; font-size: 13px; color: var(--dim); margin-top: 2px; }
 .how .gold { font-weight: 400; }
 #mix td:first-child { font-weight: 600; min-width: 240px; }
-:is(#alch, #aid-list) td:first-child { min-width: 240px; }
+:is(#alch, #aid-list, #craft, #enchant) td:first-child { min-width: 240px; }
 #mix td:nth-child(3) { color: var(--dim); font-size: 13px; min-width: 200px; }
 #mix-rest { display: grid; gap: 4px; margin-top: 12px; font-size: 14px; }
 #mix-skipped { margin-top: 10px; }
@@ -325,7 +325,7 @@ tbody tr:hover { background: color-mix(in srgb, var(--raise) 55%, transparent); 
   thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   tbody { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); gap: 10px; }
   tbody tr { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 8px; align-content: start; padding: 12px; border: 1px solid var(--line); border-radius: 8px; }
-  #herbs td, #mix td, :is(#alch, #aid-list) td { display: block; grid-column: 1 / -1; min-width: 0; padding: 0; border: 0; text-align: left; white-space: normal; }
+  #herbs td, #mix td, :is(#alch, #aid-list, #craft, #enchant) td { display: block; grid-column: 1 / -1; min-width: 0; padding: 0; border: 0; text-align: left; white-space: normal; }
   td[data-label]::before { content: attr(data-label); display: block; color: var(--dim); font-size: 12px; font-weight: 400; }
 
   /* 약초: 이름 | 시세, 수익 | 수량, 뜨는 곳 */
@@ -352,10 +352,10 @@ tbody tr:hover { background: color-mix(in srgb, var(--raise) 55%, transparent); 
   #mix td button { min-height: 40px; }
 
   /* 연금술: 제작품, 예상 이익 | 추천 제작량, 1회 이익 | 재료비, 판매 수령액 | 등록 수, 재료 */
-  :is(#alch, #aid-list) td:nth-child(n+3) { grid-column: span 4; }
-  :is(#alch, #aid-list) td:nth-child(8) { order: 1; } :is(#alch, #aid-list) td:nth-child(7) { order: 2; } :is(#alch, #aid-list) td:nth-child(6) { order: 3; } :is(#alch, #aid-list) td:nth-child(5) { order: 4; }
-  :is(#alch, #aid-list) td:nth-child(3) { order: 5; } :is(#alch, #aid-list) td:nth-child(4) { order: 6; } :is(#alch, #aid-list) td:nth-child(9) { order: 7; }
-  :is(#alch, #aid-list) td:nth-child(2), :is(#alch, #aid-list) td[colspan] { grid-column: 1 / -1; order: 8; }
+  :is(#alch, #aid-list, #craft, #enchant) td:nth-child(n+3) { grid-column: span 4; }
+  :is(#alch, #aid-list, #craft, #enchant) td:nth-child(8) { order: 1; } :is(#alch, #aid-list, #craft, #enchant) td:nth-child(7) { order: 2; } :is(#alch, #aid-list, #craft, #enchant) td:nth-child(6) { order: 3; } :is(#alch, #aid-list, #craft, #enchant) td:nth-child(5) { order: 4; }
+  :is(#alch, #aid-list, #craft, #enchant) td:nth-child(3) { order: 5; } :is(#alch, #aid-list, #craft, #enchant) td:nth-child(4) { order: 6; } :is(#alch, #aid-list, #craft, #enchant) td:nth-child(9) { order: 7; }
+  :is(#alch, #aid-list, #craft, #enchant) td:nth-child(2), :is(#alch, #aid-list, #craft, #enchant) td[colspan] { grid-column: 1 / -1; order: 8; }
   .scroll + .note { margin-top: 10px; }
   #more, #copy-way, #ore-copy-way, .more { width: 100%; min-height: 44px; }
 
@@ -372,7 +372,7 @@ tbody tr:hover { background: color-mix(in srgb, var(--raise) 55%, transparent); 
   .top { min-height: 150px; }
   .banner { width: calc(100% + 28px); height: 140px; margin: -16px -14px 14px; }
   .podium { grid-template-columns: 1fr; gap: 10px; } .podium button { height: 150px; } .podium .medal { left: auto; right: 12px; }
-  td:first-child:has(> .it > .ic), .cards td:first-child:has(> .it > .ic), #mix td:first-child:has(> .it > .ic), :is(#alch, #aid-list) td:first-child:has(> .it > .ic) { padding-left: 48px; height: auto; min-height: 38px; }
+  td:first-child:has(> .it > .ic), .cards td:first-child:has(> .it > .ic), #mix td:first-child:has(> .it > .ic), :is(#alch, #aid-list, #craft, #enchant) td:first-child:has(> .it > .ic) { padding-left: 48px; height: auto; min-height: 38px; }
   td:first-child > .it > .ic { left: 0; top: 0; }
   .bar { min-width: 0; }
   .zone-head h2 { flex: 1 0 auto; } .gold-big { font-size: 22px; }

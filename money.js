@@ -238,17 +238,13 @@
     const now = recipesOf(prof);
     craftState(prof, stateId);
     if (!now.recipes) { fill(table, [], ' '); return 0; }
-    const list = reprice(now.recipes).map((r) => {
-      const [book, need] = BOOK[r.result.id] || [], cost = r.reagents.reduce((s, x) => s + x.qty * (mine()[x.id] ?? x.price ?? 0), 0);
-      return { r, book, need, at: need ?? r.recipe.skillRequired ?? 0, cost, gain: r.netValue - cost };
-    }).filter((x) => x.r.netValue != null && x.r.cost != null && !x.r.unpriced?.length && x.at <= skill && (!liquid || (x.r.resultListed || 0) >= 10)).sort((a, b) => b.gain - a.gain);
-    fill(table, list.slice(0, limit).map(({ r, book, need, at, cost, gain }) => {
-      const ah = book && state.prices[book]?.minBuyout, made = (r.result.qtyMin + r.result.qtyMax) / 2 || 1;
-      return el('tr', {},
-        td('', el('a', { className: 'it', href: `https://www.wowhead.com/forever/ko/item=${r.result.id}`, target: '_blank', rel: 'noopener' }, icon(r.result.id), nameOf(r.result.id, r.result.name)), made > 1 ? ` ${made}개` : '',
-          el('div', { className: 'how' }, `숙련도 ${need ? '' : '약 '}${at}${book ? ' · 도안 필요' : ''}`, ah ? el('span', { className: 'gold', textContent: ` · 도안 경매장 ${money(ah)}` }) : null)),
-        td('mat', ...items(r.reagents.map((x) => [x.id, `${nameOf(x.id, x.name)} ${x.qty}`]))),
-        td('n', money(cost)), td('n', money(r.netValue)), td(`n ${gain > 0 ? 'up' : 'down'}`, money(gain)), td('n', cost ? `${Math.round((gain / cost) * 100)}%` : '-'), td('n', String(r.resultListed ?? '-')));
+    const at = (r) => BOOK[r.result.id]?.[1] ?? r.recipe.skillRequired ?? 0;
+    // 연금술 탭과 같은 계산. 대기시간이 있어 한 번만 만드는 것은 시간당 이익 대신 1회 이익으로 줄을 세운다.
+    const list = plansOf(reprice(now.recipes).filter((r) => r.netValue != null && r.cost != null && !r.unpriced?.length && at(r) <= skill && (!liquid || (r.resultListed || 0) >= 10)))
+      .sort((a, b) => (b.n > 0) - (a.n > 0) || (b.hourly ?? b.total) - (a.hourly ?? a.total) || b.gain - a.gain);
+    fill(table, list.slice(0, limit).map((p) => {
+      const [book, need] = BOOK[p.r.result.id] || [], ah = book && state.prices[book]?.quantity !== 0 && state.prices[book]?.minBuyout;
+      return planRow(p, el('div', { className: 'how' }, `숙련도 ${need ? '' : '약 '}${at(p.r)}${book ? ' · 도안 필요' : ''}`, ah ? el('span', { className: 'gold', textContent: ` · 도안 경매장 ${money(ah)}` }) : null));
     }), '조건에 맞는 제작품이 없습니다.');
     return list.length;
   }
@@ -384,7 +380,7 @@
       ['응급치료', firstAid.steps.length ? `재료를 사서 만들면 첫 한 시간에 약 ${gold(firstAid.gain / G)}입니다. 매시간 되풀이할 수는 없습니다.` : recipesOf('First Aid').recipes ? '지금은 이익이 나는 제작품이 없습니다.' : '시세를 기다리는 중입니다.', 'aid'],
       ['마법부여', '시간당 기록이 없습니다. 마력 추출한 재료를 팔거나 오일, 마법 걸린 가죽을 만들어 팝니다.', 'enchant'],
       ['재봉술', `${week('재봉술')} 나머지는 제작품마다 다릅니다.`, 'craft', 'Tailoring'], ['가죽세공', `${week('가죽세공')} 나머지는 제작품마다 다릅니다.`, 'craft', 'Leatherworking'],
-      ...[['대장기술', 'Blacksmithing'], ['기계공학', 'Engineering'], ['요리', 'Cooking']].map(([n, p]) => [n, '시간당 기록이 없습니다. 제작품별 이익을 확인하세요.', 'craft', p]),
+      ...[['대장기술', 'Blacksmithing'], ['기계공학', 'Engineering'], ['요리', 'Cooking']].map(([n, p]) => [n, '제작품마다 다릅니다. 제작품별 시간당 이익과 추천 제작량을 확인하세요.', 'craft', p]),
     ].map(([n, text, to, prof]) => {
       const b = go(to, '보기'), open = b.onclick; b.ariaLabel = `${n} 보기`; const art = { 약초채집: 'trade_herbalism', 연금술: 'trade_alchemy', 채광: 'inv_pick_02', 무두질: 'inv_misc_pelt_wolf_01', 낚시: 'trade_fishing', 마법부여: 'trade_engraving', 재봉술: 'trade_tailoring', 가죽세공: 'trade_leatherworking', 대장기술: 'trade_blacksmithing', 기계공학: 'trade_engineering', 요리: 'inv_misc_food_15', 응급치료: 'spell_holy_sealofsacrifice' }[n];
       if (prof) b.onclick = () => { $('craft-prof').value = prof; craftLimit = STEP; open(); };

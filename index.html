@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hahmlet:wght@600;800&display=swap">
-<link rel="stylesheet" href="style.css?v=8a7a6703b">
+<link rel="stylesheet" href="style.css?v=c6bab5d5">
 </head>
 <body>
 <div class="hero" aria-hidden="true"></div>
@@ -429,23 +429,25 @@
 <section class="block" aria-labelledby="enchant-h">
   <h2 id="enchant-h" data-pic="trade_engraving">만들어 파는 것</h2>
   <div class="mix-opts"><label class="check"><input id="enchant-liquid" type="checkbox" checked> 등록 10개 이상만</label></div>
+  <p class="note">계산 방법은 제작 탭과 같습니다. 추천 제작량은 매물의 10%까지만 잡고, 시간당 이익에는 제작 시간과 사고 올리는 시간 5분이 들어갑니다.</p>
   <p id="enchant-state" class="note" role="status"></p>
-  <div class="scroll"><table id="enchant" class="cards"><thead><tr><th>제작품</th><th>재료</th><th class="n">재료비</th><th class="n">판매 수령액</th><th class="n">이익</th><th class="n">이익률</th><th class="n">등록 수</th></tr></thead><tbody></tbody></table></div>
+  <div class="scroll"><table id="enchant"><thead><tr><th>제작품</th><th>재료(1회)</th><th class="n">재료비</th><th class="n">판매 수령액</th><th class="n">1회 이익</th><th class="n">추천 제작량</th><th class="n">예상 이익</th><th class="n">시간당 이익</th><th class="n">등록 수</th></tr></thead><tbody></tbody></table></div>
 </section>
 </div>
 
 <div id="p-craft" role="tabpanel" aria-labelledby="t-craft" hidden>
 <section class="block" aria-labelledby="craft-h">
   <h2 id="craft-h" data-pic="trade_blacksmithing">만들어 파는 전문기술</h2>
-  <p class="note">재료를 모두 사서 한 번 만들어 팔 때 남는 돈입니다. 제작은 시간이 아니라 팔리는 양이 수입을 정하고, 하루 판매량은 한국처럼 자료가 없는 서버가 있어 시간당으로 바꾸지 않았습니다. 등록 수가 적은 물건은 호가만 높고 안 팔릴 수 있습니다.</p>
+  <p class="note">재료를 모두 사서 만들어 팔 때 남는 돈을 시간당 이익이 큰 순서로 보여줍니다. 한 번에 추천 제작량까지만 팔린다고 보므로, 그 금액을 매시간 벌 수 있다는 뜻은 아닙니다. 등록 수가 적은 물건은 호가만 높고 안 팔릴 수 있습니다.</p>
   <div class="mix-opts">
     <label>전문기술 <select id="craft-prof"></select></label>
     <label>숙련도 <input id="craft-skill" type="number" min="1" max="315" value="300"></label>
     <label class="check"><input id="craft-liquid" type="checkbox" checked> 등록 10개 이상만</label>
   </div>
   <p id="craft-state" class="note" role="status"></p>
-  <div class="scroll"><table id="craft" class="cards"><thead><tr><th>제작품</th><th>재료</th><th class="n">재료비</th><th class="n">판매 수령액</th><th class="n">이익</th><th class="n">이익률</th><th class="n">등록 수</th></tr></thead><tbody></tbody></table></div>
+  <div class="scroll"><table id="craft"><thead><tr><th>제작품</th><th>재료(1회)</th><th class="n">재료비</th><th class="n">판매 수령액</th><th class="n">1회 이익</th><th class="n">추천 제작량</th><th class="n">예상 이익</th><th class="n">시간당 이익</th><th class="n">등록 수</th></tr></thead><tbody></tbody></table></div>
   <button type="button" id="craft-more" class="more">더 보기</button>
+  <p class="note">판매 수령액은 7일 중간값과 지금 최저가 중 낮은 값에서 수수료 5%를 뺀 금액입니다. 추천 제작량은 재료와 완성품 매물의 10%까지만 잡고, 하루 판매량 자료가 있는 나라는 그 안에서만 만듭니다. 시간당 이익은 예상 이익을 제작 시간과 사고 올리는 시간(제작품마다 5분)으로 나눈 값이고, 추천 제작량을 다 만들면 이어서 벌 수 없습니다. 대기시간이 있는 것은 한 번만 만들고 1회 이익으로 순서를 정합니다.</p>
   <p class="note">숙련도에 '약'이 붙은 것은 시세 서비스가 준 값으로, 실제보다 25~40 낮은 경우가 많습니다. 도안 가격은 경매장 최저가입니다. 이름을 누르면 Wowhead 한국어 페이지에서 얻는 곳을 볼 수 있습니다.</p>
 </section>
 </div>
@@ -519,10 +521,10 @@
 <script src="trade.js?v=b3f77783b"></script>
 <script src="mats.js?v=6750c54ab"></script>
 <script src="recipes.js?v=3a6853c7b"></script>
-<script src="made.js?v=c0ff90a8b"></script>
+<script src="made.js?v=32296c47"></script>
 <script src="aid.js?v=f4fcc8ffb"></script>
 <script src="planner.js?v=752a1598b"></script>
-<script src="app.js?v=b4a08bd3b"></script>
-<script src="money.js?v=edd2d9abb"></script>
+<script src="app.js?v=a65ece5f"></script>
+<script src="money.js?v=e8909dec"></script>
 </body>
 </html>

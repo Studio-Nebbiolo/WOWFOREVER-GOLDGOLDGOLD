@@ -72,9 +72,10 @@
   const effect = (id) => window.HERB_EFFECTS[id];
   const item = (id, text) => el('span', { className: 'it' }, icon(id), text);
   // 표의 제작품 칸: 이름(Wowhead 한국어 페이지로 연결)과 효과
+  const REAGENTS = new Set(Object.values(window.MADE).flatMap((rows) => rows.flatMap((r) => r[2].map((x) => x[0])))); // 다른 제작에 쓰이는 것
   const product = (id, name) => [
     el('a', { className: 'it', href: `https://www.wowhead.com/forever/ko/item=${id}`, target: '_blank', rel: 'noopener' }, icon(id), name),
-    el('div', { className: 'fx', textContent: effect(id) || '제작 재료' }),
+    effect(id) || REAGENTS.has(id) ? el('div', { className: 'fx', textContent: effect(id) || '제작 재료' }) : null,
   ];
   const items = (list) => list.flatMap(([id, text], i) => (i < list.length - 1 ? [item(id, `${text},`), ' '] : [item(id, text)]));
   const num = (id, lo, hi, dflt) => {
@@ -499,13 +500,13 @@
   }
 
   // 재료를 모두 사서 만들어 파는 계산. 추천 제작량은 완성품과 재료 매물의 일정 비율, 하루 판매량(자료가 있을 때), 쓸 골드 가운데 가장 작은 쪽에 맞춘다.
-  // pre는 조건 칸의 앞말로, 연금술은 alch, 응급치료는 aid다.
+  // pre는 조건 칸의 앞말로, 연금술은 alch, 응급치료는 aid다. 조건 칸이 없는 제작·마법부여 탭은 비워 두고 기본값(5분, 10%, 골드 제한 없음)을 쓴다.
   function plansOf(recipes, pre) {
-    const setup = num(`${pre}-setup`, 0, 60, 5) / 60, share = num(`${pre}-share`, 1, 100, 10) / 100, budget = $(`${pre}-budget`).value === '' ? Infinity : num(`${pre}-budget`, 0, 1e6, 0) * 10000;
+    const setup = (pre ? num(`${pre}-setup`, 0, 60, 5) : 5) / 60, share = (pre ? num(`${pre}-share`, 1, 100, 10) : 10) / 100, budget = !pre || $(`${pre}-budget`).value === '' ? Infinity : num(`${pre}-budget`, 0, 1e6, 0) * 10000;
     return recipes.map((r) => {
       const { cost } = margin(r), made = (r.result.qtyMin + r.result.qtyMax) / 2 || 1, sale = saleNow(r.result.id);
       if (!sale || !cost) return null;
-      const income = sale * made * (1 - M.AH_CUT), gain = income - cost, once = /^Transmute/.test(r.recipe.name);
+      const income = sale * made * (1 - M.AH_CUT), gain = income - cost, once = !!window.CRAFT_WAIT[r.recipe.spellId];
       const mats = r.reagents.filter((x) => !VIALS.has(x.id)).map((x) => ({ x, have: state.prices[x.id]?.quantity ?? 0 }));
       const short = mats.find(({ x, have }) => have < x.qty)?.x;
       let n = short ? 0 : Math.max(1, Math.floor(Math.min((r.resultListed || 0) * share / made, ...mats.map(({ x, have }) => have * share / x.qty), r.resultSalesPerDay > 0 ? r.resultSalesPerDay / made : Infinity)));
