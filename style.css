@@ -384,3 +384,5 @@ tbody tr:hover { background: color-mix(in srgb, var(--raise) 55%, transparent); 
   .zf-boss { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
   .zf-boss .check { min-height: 40px; }
 }
+.go { display: block; margin-top: 6px; min-height: 32px; padding: 4px 10px; font-size: 13px; }
+#solo td:first-child { min-width: 220px; } #solo td:nth-child(3) { min-width: 170px; } #solo .how { font-weight: 400; } #solo .how.up { color: var(--up); } #solo .how.down { color: var(--bad); }

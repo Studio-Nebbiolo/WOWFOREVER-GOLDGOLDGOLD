@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hahmlet:wght@600;800&display=swap">
-<link rel="stylesheet" href="style.css?v=eac7a8b2">
+<link rel="stylesheet" href="style.css?v=ab8802b8">
 </head>
 <body>
 <div class="hero" aria-hidden="true"></div>
@@ -139,7 +139,7 @@
     </label>
     <label id="mix-hours-box">채집 시간 <span><input id="mix-hours" type="number" min="0.5" max="24" step="0.5" value="1"> 시간</span></label>
     <label>물약당 제작 한도 <span>등록 수의 <input id="mix-share" type="number" min="1" max="100" value="10"> %</span></label>
-    <label class="check"><input id="mix-buy" type="checkbox"> 없는 약초는 사서 쓰기</label>
+    <label class="check"><input id="mix-buy" type="checkbox" checked> 모자란 약초는 경매장에서 사기</label>
   </div>
   <div id="bag" class="bag" hidden></div>
   <dl id="mix-sum" class="facts"></dl>
@@ -149,6 +149,21 @@
   </table></div>
   <div id="mix-rest"></div>
   <p id="mix-skipped" class="note"></p>
+</section>
+
+<section class="block" aria-labelledby="solo-h">
+  <h2 id="solo-h" data-pic="inv_misc_bag_10">하나만 캐고 나머지는 사서 만들기</h2>
+  <p class="note">약초 한 종류만 한 시간 캐고, 나머지 재료는 경매장과 상인에게 사서 만들 때의 시간당 금액입니다. 만들고 남은 약초는 그냥 판 값으로 넣었고, 금액 아래의 초록색은 캔 약초를 모두 그냥 팔 때보다 더 버는 돈입니다. 위의 '물약당 제작 한도'까지만 만듭니다.</p>
+  <p class="note">'지금 시세'가 '7일 시세'보다 훨씬 높으면 잠깐 오른 값일 수 있습니다. 지역 이름을 누르면 그 약초만 캐는 동선이 지도에 나옵니다.</p>
+  <div class="seg sort alch-sort" role="group" aria-label="정렬 기준">
+    <button type="button" data-solo-sort="week">7일 시세로 큰 순</button>
+    <button type="button" data-solo-sort="now">지금 시세로 큰 순</button>
+  </div>
+  <div class="scroll"><table id="solo" class="cards">
+    <thead><tr><th>만들 물약</th><th>캘 약초(1시간)</th><th>살 재료</th><th class="n">만들 개수</th><th class="n">시간당(7일 시세)</th><th class="n">시간당(지금 시세)</th></tr></thead>
+    <tbody></tbody>
+  </table></div>
+  <button type="button" id="solo-more" class="more">더 보기</button>
 </section>
 
 <section class="block" aria-labelledby="hyjal-h">
@@ -170,7 +185,7 @@
     <li>한국 시세는 블리자드 공식 자료로 1시간마다 바뀝니다. 다른 나라 시세와 7일 중간값은 플레이어가 애드온으로 올린 스캔이라 몇 시간에서 며칠 늦을 수 있고, 스캔마다 값이 크게 다르기도 합니다. 그래서 7일 중간값을 기본으로 쓰되, 지금 최저가가 더 싸면 최저가로 계산합니다. 7일이나 30일 중간값보다 크게 오른 약초에는 "급등" 표시가 붙습니다. 팔기 전에 게임 안 가격을 확인하고, 다르면 시세 칸을 고치세요.</li>
     <li>지도에 찍힌 지점이 모두 차 있는 것은 아닙니다. 약초마다 동시에 뜨는 개수가 정해져 있고, 캐면 같은 묶음의 다른 지점에 다시 나옵니다. 표의 "동시에 뜨는 곳"이 그 수이며 계산에 들어가 있습니다.</li>
     <li>"물약으로 팔 때" 순위는 약초로 팔 때 가장 좋은 동선에서 한 시간 캔 약초를 최적 조합으로 만들어 판 금액을 채집과 제조 시간을 합쳐 시간당으로 나눈 값입니다. 병을 포함한 재료비와 수수료는 뺐습니다. 제조 시간은 물약 3~5초, 영약과 변환 25초입니다. 경매장과 상인을 오가는 시간은 넣지 않았습니다.</li>
-    <li>한국처럼 하루 판매량 자료가 없는 서버가 있어, 최적 조합은 물약마다 경매장 등록 수의 10%까지만 만드는 것으로 제한합니다. 물약 값은 위에서 고른 기준과 지금 최저가 중 낮은 쪽을, 사는 재료는 높은 쪽을 씁니다. 위에 넣은 연금술 숙련도로 못 만드는 물약은 빠집니다.</li>
+    <li>한국처럼 하루 판매량 자료가 없는 서버가 있어, 최적 조합은 물약마다 경매장 등록 수의 10%까지만 만들고, 모자란 약초도 매물의 10%까지만 사는 것으로 제한합니다. 물약 값은 위에서 고른 기준과 지금 최저가 중 낮은 쪽을, 사는 재료는 높은 쪽을 씁니다. 위에 넣은 연금술 숙련도로 못 만드는 물약은 빠집니다.</li>
     <li>국가를 바꾸면 경매장 시세만 바뀝니다. 좌표, 드롭률, 상점가는 모든 나라가 같다고 봅니다.</li>
     <li>한 번에 많이 올리면 가격이 떨어집니다. 등록 보증금과 유찰도 계산에 없습니다.</li>
   </ul>
@@ -534,7 +549,7 @@
 <script src="made.js?v=32296c47b"></script>
 <script src="aid.js?v=f4fcc8ffb"></script>
 <script src="planner.js?v=752a1598b"></script>
-<script src="app.js?v=a65ece5fb"></script>
+<script src="app.js?v=062218cc"></script>
 <script src="money.js?v=a955105e"></script>
 </body>
 </html>

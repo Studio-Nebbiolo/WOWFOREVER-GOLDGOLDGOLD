@@ -267,15 +267,24 @@
       .filter((x) => x.r && x.r.gold > 0)
       .sort((a, b) => b.r.gold - a.r.gold);
     if (!state.ranking.some((x) => x.z.slug === state.zone)) { state.zone = state.ranking[0]?.z.slug || null; state.manual = null; }
-    rankMix(); drawRank(); drawZone(); drawAlchemy(); drawHyjal();
+    rankMix(); drawRank(); drawZone(); drawSolo(); drawAlchemy(); drawHyjal();
     window.App.onUpdate?.();
   }
 
   // 최적 조합. hours가 있으면 채집과 제조를 합친 시간당 수익이, 0이면 총이익이 가장 큰 조합을 고른다.
   function bestMix(stock, base, hours) {
-    const all = mixCandidates(stock), res = window.PotionPlanner.planRate(all, stock, base, hours);
-    const picks = all.map((x, i) => ({ ...x, n: res.counts[i] })).filter((x) => x.n > 0).sort((a, b) => b.n * b.gain - a.n * a.gain);
-    return { ...res, picks };
+    const { list, limit } = mixCandidates(stock), res = window.PotionPlanner.planRate(list, { ...stock, ...limit }, base, hours);
+    // 같은 물약을 캔 약초로 만든 것과 일부를 사서 만든 것은 한 줄로 합친다
+    const picks = {};
+    list.forEach((x, i) => {
+      const n = res.counts[i];
+      if (!n) return;
+      const p = picks[x.r.recipe.spellId] ??= { r: x.r, listed: x.listed, made: x.made, n: 0, total: 0, used: {}, shop: {} };
+      p.n += n; p.total += n * x.gain;
+      for (const id in x.own) p.used[id] = (p.used[id] || 0) + n * x.own[id];
+      for (const b of x.bought) { const e = p.shop[b.id] ??= { name: b.name, qty: 0, cost: 0 }; e.qty += n * b.qty; e.cost += n * b.qty * b.each; }
+    });
+    return { ...res, picks: Object.values(picks).sort((a, b) => b.total - a.total) };
   }
   const potionIncome = (r) => {
     const m = bestMix(M.haul(r.rows, 1, HERBS, rareRate()), r.gold, 1);
@@ -287,7 +296,7 @@
     state.ranking.sort(byPotion() ? (a, b) => b.mix.total - a.mix.total : (a, b) => b.r.gold - a.r.gold);
     map.places(state.ranking.map(({ z, r, mix }) => ({ z, label: `${z.name} 시간당 약초 ${money(r.gold)}, 물약 ${money(mix.total)}` })));
   }
-  const remix = () => { rankMix(); drawRank(); drawZone(); };
+  const remix = () => { rankMix(); drawRank(); drawZone(); drawSolo(); };
 
   function drawRank() {
     for (const b of document.querySelectorAll('[data-sort]')) b.setAttribute('aria-pressed', b.dataset.sort === state.sort);
@@ -436,22 +445,31 @@
 
   function mixCandidates(stock) {
     const share = num('mix-share', 1, 100, 10) / 100, buy = $('mix-buy').checked, keep = 1 - M.AH_CUT;
-    return priced().map((r) => {
-      const listed = r.resultListed || 0, sale = saleNow(r.result.id);
-      if (listed < 10 || !sale || skipped.has(r.recipe.spellId)) return null;
-      const use = {}, bought = []; let cost = 0;
-      for (const x of r.reagents) {
-        if (stock[x.id] > 0) { use[x.id] = x.qty; cost += x.qty * (price(x.id) || 0) * keep; continue; }
-        if (MATS[x.id] && !buy) return null;
-        const each = buyNow(x);
-        bought.push({ id: x.id, name: kor(x.name), qty: x.qty, each }); cost += x.qty * each;
+    // limit는 여러 방식이 함께 나눠 쓰는 한도다. 물약마다 만들 수 있는 횟수와, 재료마다 경매장에서 살 수 있는 양이 들어간다.
+    const list = [], limit = {};
+    for (const r of priced()) {
+      const listed = r.resultListed || 0, sale = saleNow(r.result.id), spell = r.recipe.spellId;
+      if (listed < 10 || !sale || skipped.has(spell)) continue;
+      const have = r.reagents.filter((x) => stock[x.id] > 0), rest = r.reagents.filter((x) => !(stock[x.id] > 0));
+      if (!have.length || (!buy && rest.some((x) => MATS[x.id]))) continue;
+      const made = (r.result.qtyMin + r.result.qtyMax) / 2 || 1, cap = Math.max(1, Math.floor((listed * share) / made));
+      const time = (window.HERB_CAST[spell] || 3) / 3600; // 1회 제조 시간(시간 단위)
+      limit[`cap${spell}`] = cap;
+      // 캔 약초를 모두 쓰는 방식과, 그중 일부는 사서 채우는 방식을 따로 후보로 둔다. 적어도 한 가지는 캔 것을 쓴다.
+      for (let k = 0; k < (buy ? 2 ** have.length - 1 : 1); k++) {
+        const own = {}, bought = [], use = { [`cap${spell}`]: 1 }; let cost = 0;
+        have.forEach((x, i) => { if (!(k >> i & 1)) { own[x.id] = use[x.id] = x.qty; cost += x.qty * (price(x.id) || 0) * keep; } });
+        for (const x of [...rest, ...have.filter((_, i) => k >> i & 1)]) {
+          const each = buyNow(x);
+          bought.push({ id: x.id, name: kor(x.name), qty: x.qty, each }); cost += x.qty * each;
+          if (!VIALS.has(x.id)) { use[`buy${x.id}`] = x.qty; limit[`buy${x.id}`] = buyable(x.id, share); }
+        }
+        list.push({ r, own, use, bought, listed, made, time, gain: sale * made * keep - cost, cap });
       }
-      if (!Object.keys(use).length) return null;
-      const made = (r.result.qtyMin + r.result.qtyMax) / 2 || 1;
-      const time = (window.HERB_CAST[r.recipe.spellId] || 3) / 3600; // 1회 제조 시간(시간 단위)
-      return { r, use, bought, listed, made, time, gain: sale * made * keep - cost, cap: Math.max(1, Math.floor((listed * share) / made)) };
-    }).filter(Boolean);
+    }
+    return { list, limit };
   }
+  const buyable = (id, share) => Math.floor((state.prices[id]?.quantity || 0) * share);
 
   function drawMix() {
     const own = $('mix-source').value === 'own';
@@ -464,18 +482,18 @@
     const res = bestMix(stock, raw, hours), { picks } = res;
     const left = { ...stock }, shop = {};
     for (const p of picks) {
-      for (const id in p.use) left[id] -= p.n * p.use[id];
-      for (const b of p.bought) { const e = (shop[b.id] ??= { name: b.name, qty: 0, cost: 0 }); e.qty += p.n * b.qty; e.cost += p.n * b.qty * b.each; }
+      for (const id in p.used) left[id] -= p.used[id];
+      for (const id in p.shop) { const e = shop[id] ??= { name: p.shop[id].name, qty: 0, cost: 0 }; e.qty += p.shop[id].qty; e.cost += p.shop[id].cost; }
     }
     $('mix-title').textContent = own ? '가진 약초로 만드는 최적 조합' : `${state.zoneName || '선택한 지역'}에서 캔 약초의 최적 조합`;
     $('mix-sum').replaceChildren(...[['약초로만 팔면', raw], ['조합대로 만들면', raw + res.gain], ['더 버는 금액', res.gain]].map(([k, v]) => [k, money(v)]).concat([['제조 시간', clock(res.craft)]], own ? [] : [['채집과 제조를 합친 시간당', money(res.rate)]]).map(([k, v]) =>
       el('div', {}, el('dt', { textContent: k }), el('dd', { className: 'gold', textContent: v }))));
 
     $('mix').tBodies[0].replaceChildren(...(picks.length ? picks.map((p) => el('tr', {},
-      el('td', {}, ...product(p.r.result.id, kor(p.r.result.name)), howTo(p.r, p.gain)),
+      el('td', {}, ...product(p.r.result.id, kor(p.r.result.name)), howTo(p.r, p.total / p.n)),
       el('td', { className: 'n', textContent: `${p.n * p.made}개` }),
-      el('td', {}, ...items(Object.entries(p.use).map(([id, q]) => [id, `${MATS[id] || id} ${q * p.n}`]))),
-      el('td', { className: 'n up', textContent: `+${money(p.n * p.gain)}` }),
+      el('td', {}, ...items(Object.entries(p.used).map(([id, q]) => [id, `${MATS[id] || id} ${q}`]))),
+      el('td', { className: 'n up', textContent: `+${money(p.total)}` }),
       el('td', { className: 'n', textContent: p.listed }),
       el('td', { className: 'n' }, el('button', { type: 'button', textContent: '빼기', ariaLabel: `${kor(p.r.result.name)} 빼기`, onclick() { skipped.add(p.r.recipe.spellId); saveSkipped(); } })),
     )) : [el('tr', {}, el('td', { colSpan: 6, textContent: !Object.keys(stock).length ? '약초 수량을 입력하세요.' : '지금 시세로는 약초를 그냥 파는 편이 낫습니다.' }))]));
@@ -489,6 +507,58 @@
     if (!res.exact) $('mix-rest').append(el('p', { className: 'note', textContent: '경우의 수가 많아 최적에 아주 가까운 조합을 보여줍니다.' }));
     const names = state.recipes.filter((r) => skipped.has(r.recipe.spellId)).map((r) => kor(r.result.name));
     $('mix-skipped').replaceChildren(...(names.length ? [`뺀 제조법: ${names.join(', ')} `, el('button', { type: 'button', textContent: '모두 되돌리기', onclick() { skipped.clear(); saveSkipped(); } })] : []));
+  }
+
+  // 약초 하나만 캘 때 가장 많이 캐는 지역. 다듬지 않은 동선으로 세 곳을 추린 뒤 짧은 동선으로 다시 계산한다.
+  function soloZones() {
+    const opt = options(), out = {}, solo = (z, h, path) => M.simulate(z, new Set([h]), HERBS, price, opt, path);
+    for (const { z } of state.ranking) for (const h of eligible(z)) (out[h] ??= []).push({ z, r: solo(z, h) });
+    for (const h in out) out[h] = out[h].sort((a, b) => b.r.nodes - a.r.nodes).slice(0, 3).map(({ z }) => ({ z, r: solo(z, h, M.shortest(z, new Set([h]))) })).sort((a, b) => b.r.nodes - a.r.nodes)[0];
+    return out;
+  }
+  /* 물약 재료 가운데 약초 하나만 한 시간 캐고 나머지는 사서 만든다. 만들고 남은 약초는 그냥 판다.
+     cut은 만든 물약 수, sell은 약초만 팔 때, week와 now는 7일 시세와 지금 시세로 만든 시간당 금액이다. */
+  function soloPlans() {
+    const share = num('mix-share', 1, 100, 10) / 100, keep = 1 - M.AH_CUT, zones = soloZones(), out = [];
+    const nowOf = (id) => { const p = state.prices[id]; return mine()[id] ?? (p ? (p.quantity >= 10 ? p.minBuyout : p.median) ?? p.minBuyout : null) ?? 0; };
+    for (const r of priced()) {
+      const listed = r.resultListed || 0, made = (r.result.qtyMin + r.result.qtyMax) / 2 || 1, cast = (window.HERB_CAST[r.recipe.spellId] || 3) / 3600;
+      if (listed < 10 || !saleNow(r.result.id) || skipped.has(r.recipe.spellId)) continue;
+      for (const x of r.reagents) {
+        const slug = byId[x.id], at = zones[slug];
+        if (!at) continue;
+        const got = at.r.rows[0].qty, rest = r.reagents.filter((y) => y !== x);
+        const n = Math.floor(Math.min(got / x.qty, Math.max(1, listed * share / made), ...rest.filter((y) => !VIALS.has(y.id)).map((y) => buyable(y.id, share) / y.qty)) + 1e-9);
+        if (n < 1) continue;
+        const side = at.r.gold - got * (price(x.id) || 0) * keep; // 함께 나오는 희귀 재료 값
+        const income = (herb, sale, buy) => {
+          const sell = side + got * herb * keep, spend = rest.reduce((s, y) => s + y.qty * buy(y), 0);
+          return { sell, spend: n * spend, make: (sell + n * (sale * made * keep - spend - x.qty * herb * keep)) / (1 + n * cast) };
+        };
+        const week = income(price(x.id) || 0, saleNow(r.result.id), buyNow), now = income(nowOf(x.id), nowOf(r.result.id), (y) => mine()[y.id] ?? y.price);
+        if (week.make > week.sell || now.make > now.sell) out.push({ r, x, slug, z: at.z, got, rest, n, made, listed, week, now });
+      }
+    }
+    return out;
+  }
+  const SOLO = 12; let soloLimit = SOLO, soloList = [];
+  function drawSolo() {
+    const by = store.get('solo-sort', 'week');
+    for (const b of document.querySelectorAll('[data-solo-sort]')) b.setAttribute('aria-pressed', b.dataset.soloSort === by);
+    soloList = soloPlans().sort((a, b) => b[by].make - a[by].make);
+    const cell = (v) => el('td', { className: 'n gold' }, money(v.make), el('div', { className: `how ${v.make > v.sell ? 'up' : 'down'}`, textContent: `${v.make > v.sell ? '+' : '-'}${money(Math.abs(v.make - v.sell))}` }));
+    $('solo').tBodies[0].replaceChildren(...(soloList.length ? soloList.slice(0, soloLimit).map((p) => {
+      const id = p.r.result.id, hot = spike(id);
+      return el('tr', {},
+        el('td', {}, ...product(id, kor(p.r.result.name)), hot ? el('span', { className: 'spike', textContent: '급등', title: hot }) : null),
+        el('td', {}, ...items([[p.x.id, `${HERBS[p.slug].name} ${Math.round(p.got)}개`]]), el('button', { type: 'button', className: 'go', textContent: p.z.name, ariaLabel: `${p.z.name}에서 ${HERBS[p.slug].name}만 캐는 동선 보기`, onclick() {
+          pickZone(p.z.slug); state.manual = new Set([p.slug]); drawZone(); $('zone-h').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+        } })),
+        el('td', {}, ...(p.rest.length ? items(p.rest.map((y) => [y.id, `${kor(y.name)} ${y.qty * p.n}`])) : ['없음'])),
+        el('td', { className: 'n' }, `${(p.n * p.made).toLocaleString()}개`, el('div', { className: 'how', textContent: `등록 ${p.listed.toLocaleString()}` })),
+        cell(p.week), cell(p.now));
+    }) : [el('tr', {}, el('td', { colSpan: 6, textContent: '지금은 사서 섞는 것보다 약초로 파는 편이 낫습니다.' }))]));
+    label($('solo')); $('solo-more').hidden = soloList.length <= soloLimit;
   }
 
   function drawBag() {
@@ -634,6 +704,8 @@
     if (f in mixSaved) $(f)[k] = mixSaved[f];
     $(f).addEventListener('change', () => { store.set('mix', { ...store.get('mix', {}), [f]: $(f)[k] }); remix(); });
   }
+  for (const b of document.querySelectorAll('[data-solo-sort]')) b.onclick = () => { store.set('solo-sort', b.dataset.soloSort); soloLimit = SOLO; drawSolo(); };
+  $('solo-more').onclick = () => { soloLimit += 24; drawSolo(); };
   // 아이콘 툴팁. 마우스는 올리면, 터치는 아이콘을 누르면, 키보드는 제작품 이름에 초점이 가면 뜬다.
   const tip = el('div', { id: 'tip', role: 'tooltip', hidden: true });
   document.body.append(tip);
