@@ -16,7 +16,7 @@
   for (const f of FIELDS) if (f in saved) { if (f === 'kelp') $(f).checked = saved[f]; else $(f).value = saved[f]; }
 
   const state = {
-    faction: store.get('faction', 'horde'), prices: {}, recipes: [], asOf: null, loadedAt: {}, cache: {},
+    faction: store.get('side', 'alliance'), prices: {}, recipes: [], asOf: null, loadedAt: {}, cache: {},
     mine: store.get('mine', { horde: {}, alliance: {} }), zone: store.get('zone', null), manual: null,
     ranking: [], limit: 20, hyjal: store.get('hyjal', {}), loadId: 0,
     bag: store.get('bag', {}), result: null, zoneName: '',
@@ -324,12 +324,12 @@
   };
 
   function pickFaction(f) {
-    state.faction = f; store.set('faction', f);
+    state.faction = f;
     for (const b of document.querySelectorAll('[data-faction]')) b.setAttribute('aria-pressed', b.dataset.faction === f);
     load();
   }
 
-  for (const b of document.querySelectorAll('[data-faction]')) b.onclick = () => pickFaction(b.dataset.faction);
+  for (const b of document.querySelectorAll('[data-faction]')) b.onclick = () => { store.set('side', b.dataset.faction); pickFaction(b.dataset.faction); };
   for (const f of FIELDS) $(f).addEventListener('change', () => {
     store.set('settings', Object.fromEntries(FIELDS.map((k) => [k, k === 'kelp' ? $(k).checked : $(k).value])));
     state.manual = null; update();
@@ -345,5 +345,5 @@
   $('auto').onclick = () => { state.manual = null; drawZone(); };
   $('herb-only').onchange = $('liquid').onchange = () => { state.limit = 20; drawAlchemy(); };
   $('more').onclick = () => { state.limit += 40; drawAlchemy(); };
-  pickFaction(state.faction === 'alliance' ? 'alliance' : 'horde');
+  pickFaction(state.faction === 'horde' ? 'horde' : 'alliance');
 })();
