@@ -405,14 +405,19 @@
 
   // 도안 얻는 방법 한 줄. gain은 1회 만들 때 남는 돈으로, 도안 값을 몇 번 만에 뽑는지 보여준다.
   const FAVOR = { horde: '불모의 땅 크로스로드 근처 연금술사 두렐(49.8, 29.4)', alliance: '붉은마루 산맥 남서쪽 니나 슈어파이어(10.8, 72.4)' };
-  function howTo(r, gain) {
-    const x = window.HERB_RECIPES[slugOf(r.result.name)];
+  function recipeFrom(slug) {
+    const x = window.HERB_RECIPES[slug];
     if (!x) return null;
-    const ah = x.id && state.prices[x.id]?.minBuyout, bits = [];
+    const ah = x.id && state.prices[x.id]?.quantity !== 0 && state.prices[x.id]?.minBuyout, bits = [];
     if (x.favor) bits.push(`${FAVOR[state.faction]}에게 상인의 호의 ${x.favor}${x.rep ? `, 평판 ${x.rep}부터` : ''}`);
     else bits.push(x[state.faction] || x.how || '얻는 곳 미확인');
     if (x.old || x[`old_${state.faction}`]) bits.push('(클래식 자료)');
-    const e = el('div', { className: 'how' }, `숙련도 ${x.skill} · ${bits.join(' ')}`);
+    return { skill: x.skill, text: bits.join(' '), ah, sold: !!x.id };
+  }
+  function howTo(r, gain) {
+    const x = recipeFrom(slugOf(r.result.name));
+    if (!x) return null;
+    const { ah } = x, e = el('div', { className: 'how' }, `숙련도 ${x.skill} · ${x.text}`);
     if (ah) e.append(' · ', el('span', { className: 'gold', textContent: `도안 경매장 ${money(ah)}` }), gain > 0 ? ` (${Math.ceil(ah / gain).toLocaleString()}번 만들면 본전)` : '');
     return e;
   }
@@ -617,7 +622,7 @@
   const nameOf = (id) => {
     if (MATS[id] || window.HERB_MATS[id]?.name) return MATS[id] || window.HERB_MATS[id].name;
     for (const r of state.recipes) { if (r.result.id === id) return kor(r.result.name); for (const x of r.reagents) if (x.id === id) return kor(x.name); }
-    return window.ITEM_NAMES[id] || '';
+    return KO[window.HERB_MADE[id]] || window.ITEM_NAMES[id] || '';
   };
   // 지금 하나 사는 값: 상인이 팔면 둘 중 싼 쪽
   const buyOne = (id) => {
@@ -646,16 +651,18 @@
   function showTip(img) {
     const id = +img.dataset.item, herb = HERBS[byId[id]], p = price(id);
     const recipe = state.recipes.find((r) => r.result.id === id), used = recipe ? null : state.recipes.flatMap((r) => r.reagents).find((x) => x.id === id);
-    const kind = herb ? `약초 · 약초채집 숙련도 ${herb.skill}` : MATS[id] ? '약초를 캘 때 나오는 재료' : recipe ? `연금술 숙련도 ${skillOf(recipe)}` : '제작 재료';
+    const learn = recipeFrom(window.HERB_MADE[id]);
+    const kind = herb ? `약초 · 약초채집 숙련도 ${herb.skill}` : MATS[id] ? '약초를 캘 때 나오는 재료' : recipe ? `연금술 숙련도 ${skillOf(recipe)}` : learn ? `연금술 숙련도 ${learn.skill}` : '제작 재료';
     tip.replaceChildren(
       el('img', { src: img.src, alt: '', width: 40, height: 40, referrerPolicy: 'no-referrer' }),
-      el('div', {}, el('strong', { textContent: MATS[id] || (recipe || used ? kor((recipe?.result || used).name) : window.ITEM_NAMES[id] || '') }), el('div', { className: 'dim', textContent: kind }),
-        recipe && effect(id) ? el('div', { className: 'fx', textContent: effect(id) }) : null,
+      el('div', {}, el('strong', { textContent: nameOf(id) }), el('div', { className: 'dim', textContent: kind }),
+        (recipe || learn) && effect(id) ? el('div', { className: 'fx', textContent: effect(id) }) : null,
         p && !vendor(id) ? el('div', { className: 'gold', textContent: `개당 ${money(p)}` }) : null,
         // 물약은 들어가는 재료를, 재료는 구하는 곳을 보여준다
         ...(recipe && effect(id) && !window.HERB_MATS[id] ? [el('div', { className: 'src-h', textContent: `재료${recipe.result.qtyMin > 1 ? ` (${recipe.result.qtyMin}개 분량)` : ''}` }),
           ...recipe.reagents.map((x) => el('div', { className: 'src-m' }, el('span', {}, `${kor(x.name)} ${x.qty}`, wayTag(x.id)), el('span', { textContent: buyOne(x.id) == null ? '매물 없음' : money(buyOne(x.id) * x.qty) })))]
-          : byId[id] || MATS[id] || window.HERB_MATS[id] || used || recipe ? sources(id) : [])));
+          : byId[id] || MATS[id] || window.HERB_MATS[id] || used || recipe ? sources(id) : []),
+        learn ? el('div', { className: 'src' }, el('b', { textContent: '도안' }), el('span', {}, learn.text, learn.sold ? el('small', { className: learn.ah ? 'up' : '', textContent: learn.ah ? ` · 경매장 ${money(learn.ah)}` : ' · 경매장 매물 없음' }) : null)) : null));
     tip.hidden = false; tip.at = img;
     const a = img.getBoundingClientRect(), b = tip.getBoundingClientRect(), W = document.documentElement.clientWidth;
     tip.style.left = `${Math.max(8, Math.min(a.left, W - b.width - 8))}px`;
