@@ -669,15 +669,16 @@
 
   // 재료를 모두 사서 만들어 파는 계산. 추천 제작량은 완성품과 재료 매물의 일정 비율, 하루 판매량(자료가 있을 때), 쓸 골드 가운데 가장 작은 쪽에 맞춘다.
   // pre는 조건 칸의 앞말로, 연금술은 alch, 응급치료는 aid다. 조건 칸이 없는 제작·마법부여 탭은 비워 두고 기본값(5분, 10%, 골드 제한 없음)을 쓴다.
-  function plansOf(recipes, pre) {
+  // shop({ id: 코퍼 })을 주면 경매장 대신 상인에게 파는 계산이다. 수수료가 없고, 완성품은 얼마든지 사 주므로 재료 매물만 제작량을 묶는다.
+  function plansOf(recipes, pre, shop) {
     const setup = (pre ? num(`${pre}-setup`, 0, 60, 5) : 5) / 60, share = (pre ? num(`${pre}-share`, 1, 100, 10) : 10) / 100, budget = !pre || $(`${pre}-budget`).value === '' ? Infinity : num(`${pre}-budget`, 0, 1e6, 0) * 10000;
     return recipes.map((r) => {
-      const { cost } = margin(r), made = (r.result.qtyMin + r.result.qtyMax) / 2 || 1, sale = saleNow(r.result.id);
+      const { cost } = margin(r), made = (r.result.qtyMin + r.result.qtyMax) / 2 || 1, sale = shop ? shop[r.result.id] : saleNow(r.result.id);
       if (!sale || !cost) return null;
-      const income = sale * made * (1 - M.AH_CUT), gain = income - cost, once = !!window.CRAFT_WAIT[r.recipe.spellId];
+      const income = sale * made * (shop ? 1 : 1 - M.AH_CUT), gain = income - cost, once = !!window.CRAFT_WAIT[r.recipe.spellId];
       const mats = r.reagents.filter((x) => !VIALS.has(x.id)).map((x) => ({ x, have: state.prices[x.id]?.quantity ?? 0 }));
       const short = mats.find(({ x, have }) => have < x.qty)?.x;
-      let n = short ? 0 : Math.max(1, Math.floor(Math.min((r.resultListed || 0) * share / made, ...mats.map(({ x, have }) => have * share / x.qty), r.resultSalesPerDay > 0 ? r.resultSalesPerDay / made : Infinity)));
+      let n = short ? 0 : Math.max(1, Math.floor(Math.min(shop ? Infinity : (r.resultListed || 0) * share / made, ...mats.map(({ x, have }) => have * share / x.qty), !shop && r.resultSalesPerDay > 0 ? r.resultSalesPerDay / made : Infinity)));
       if (once) n = Math.min(n, 1);
       const poor = n > 0 && cost > budget;
       n = Math.min(n, Math.floor(budget / cost));
@@ -718,7 +719,7 @@
   const madeName = (x) => KO[slugOf(x.name)] || nameOf(x.id) || x.name;
   function drawHour(pre, plan) {
     $(`${pre}-sum`).replaceChildren(...[['한 시간 이익', `약 ${money(plan.gain)}`], ['필요한 골드', money(plan.cost)], ['걸리는 시간', clock(plan.time)]].map(([k, v]) => el('div', {}, el('dt', { textContent: k }), el('dd', { className: 'gold', textContent: v }))));
-    $(`${pre}-list`).replaceChildren(...plan.steps.map(({ p, n }) => el('li', {}, item(p.r.result.id, madeName(p.r.result)), ` ${n.toLocaleString()}회 `, el('span', { className: 'up', textContent: `+${money(n * p.gain)}` }))));
+    $(`${pre}-list`).replaceChildren(...plan.steps.map(({ p, n }) => el('li', {}, item(p.r.result.id, madeName(p.r.result)), ` ${n.toLocaleString()}회${p.where ? `, ${p.where}` : ''} `, el('span', { className: 'up', textContent: `+${money(n * p.gain)}` }))));
     $(pre).hidden = !plan.steps.length;
   }
   // 만들어 파는 표의 한 줄. learn은 이름 아래에 붙는 배우는 방법.
@@ -727,7 +728,7 @@
     return el('tr', {},
       el('td', {}, ...product(r.result.id, madeName(r.result)), hot ? el('span', { className: 'spike', textContent: '급등', title: hot }) : null, learn),
       el('td', {}, ...r.reagents.flatMap((x, i) => [i ? ' ' : '', el('span', { className: 'mat' }, item(x.id, `${madeName(x)} ${x.qty}`), wayTag(x.id))])),
-      el('td', { className: 'n', textContent: money(cost) }), el('td', { className: 'n' }, money(income), p.made > 1 ? sub(`${p.made}개`) : null),
+      el('td', { className: 'n', textContent: money(cost) }), el('td', { className: 'n' }, money(income), p.made > 1 ? sub(`${p.made}개`) : null, p.where ? sub(el('span', { className: 'dest', textContent: p.where })) : null, p.other ? sub(p.other) : null),
       el('td', { className: 'n ' + (gain > 0 ? 'up' : 'down') }, money(gain), sub(`${Math.round(p.rate * 100).toLocaleString()}%`)),
       el('td', { className: 'n' }, ...(n ? [`${n.toLocaleString()}회`, sub(money(n * cost)), sub(p.once ? '대기시간 있음' : clock(p.time))] : [sub(p.short ? `${madeName(p.short)} 매물 부족` : p.poor ? '골드 부족' : '-')])),
       el('td', { className: 'n gold', textContent: n ? money(p.total) : '-' }),
@@ -841,7 +842,7 @@
   function sources(id) {
     const m = window.HERB_MATS[id] || {}, p = state.prices[id], rows = [], herb = byId[id];
     const row = (k, ...v) => rows.push(el('div', { className: 'src' }, el('b', { textContent: k }), el('span', {}, ...v)));
-    if (m.vendor) row('상인', `${m.pack > 1 ? `${m.pack}개 ${money(m.vendor * m.pack)}` : money(m.vendor)} · ${m.by[state.faction]}`);
+    if (m.vendor) row('상인', `${m.pack > 1 ? `${m.pack}개 ${money(m.vendor * m.pack)}` : money(m.vendor)} · ${m.by[state.faction] || '파는 곳은 확인하지 못함'}`);
     row('경매장', p?.minBuyout && p.quantity !== 0 ? `최저가 ${money(p.minBuyout)}${p.quantity ? ` · ${p.quantity.toLocaleString()}개 등록` : ''}` : '지금 매물 없음');
     if (herb && HERB_ZONES[herb]) row('캐기', HERB_ZONES[herb].sort((a, b) => b[1] - a[1]).slice(0, 3).map((x) => x[0]).join(', '));
     else if (HYJAL.some((x) => x[0] === id)) row('캐기', '하이잘 산 약초채집');

@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hahmlet:wght@600;800&display=swap">
-<link rel="stylesheet" href="style.css?v=85e9c9d6b">
+<link rel="stylesheet" href="style.css?v=6fe7acef">
 </head>
 <body>
 <div class="hero" aria-hidden="true"></div>
@@ -37,6 +37,7 @@
   <button type="button" role="tab" id="t-hunt" data-tab="hunt" data-pic="inv_misc_pelt_wolf_01" aria-controls="p-hunt">무두질·사냥</button>
   <button type="button" role="tab" id="t-fish" data-tab="fish" data-pic="trade_fishing" aria-controls="p-fish">낚시</button>
   <button type="button" role="tab" id="t-aid" data-tab="aid" data-pic="spell_holy_sealofsacrifice" aria-controls="p-aid">응급치료</button>
+  <button type="button" role="tab" id="t-cook" data-tab="cook" data-pic="inv_misc_food_15" aria-controls="p-cook">요리</button>
   <button type="button" role="tab" id="t-enchant" data-tab="enchant" data-pic="trade_engraving" aria-controls="p-enchant">마법부여</button>
   <button type="button" role="tab" id="t-craft" data-tab="craft" data-pic="trade_blacksmithing" aria-controls="p-craft">제작</button>
   <button type="button" role="tab" id="t-trade" data-tab="trade" data-pic="inv_letter_15" aria-controls="p-trade">거래·퀘스트</button>
@@ -476,6 +477,46 @@
 </section>
 </div>
 
+<div id="p-cook" role="tabpanel" aria-labelledby="t-cook" hidden>
+<section class="block" aria-labelledby="cook-h">
+  <h2 id="cook-h" data-pic="inv_misc_food_15">요리해서 팔기</h2>
+  <p class="note">경매장과 상인에게 재료를 사서 요리한 뒤, 경매장에 올리거나 상인에게 넘길 때 남는 돈입니다. 상인은 값이 정해져 있고 바로 사 주므로 안 팔릴 걱정이 없고, 경매장은 더 비싸지만 팔릴 때까지 기다려야 합니다.</p>
+  <div class="mix-opts">
+    <label>요리 숙련도 <input id="cook-skill" type="number" min="1" max="400" value="300"></label>
+    <label>파는 곳 <select id="cook-where"><option value="best">더 남는 곳</option><option value="shop">상인만</option><option value="ah">경매장만</option></select></label>
+    <label>쓸 골드 <span><input id="cook-budget" type="number" min="0" step="10" placeholder="제한 없음"> 골드</span></label>
+    <label>제작 한도 <span>매물의 <input id="cook-share" type="number" min="1" max="100" value="10"> %</span></label>
+    <label>사고파는 시간 <span>제작품마다 <input id="cook-setup" type="number" min="0" max="60" step="1" value="5"> 분</span></label>
+  </div>
+  <div class="filters">
+    <label class="check"><input id="cook-gain" type="checkbox" checked> 이익 나는 것만</label>
+    <label class="check"><input id="cook-liquid" type="checkbox" checked> 경매장 판매는 등록 10개 이상만</label>
+  </div>
+  <p id="cook-state" class="note" role="status"></p>
+  <div id="cook-hour" class="hour" hidden>
+    <h3>한 시간 동안 만든다면</h3>
+    <dl id="cook-hour-sum" class="facts"></dl>
+    <ol id="cook-hour-list"></ol>
+    <p class="note">재료 매물의 일부만 사는 계획이라 매시간 되풀이할 수는 없습니다. 경매장에 파는 것은 모두 팔렸을 때의 금액입니다.</p>
+  </div>
+  <div class="scroll"><table id="cook-list">
+    <thead><tr><th>요리</th><th>재료(1회)</th><th class="n">재료비</th><th class="n">판매 수령액</th><th class="n">1회 이익</th><th class="n">추천 제작량</th><th class="n">예상 이익</th><th class="n">시간당 이익</th><th class="n">등록 수</th></tr></thead>
+    <tbody></tbody>
+  </table></div>
+</section>
+<section class="block method">
+  <h2>계산 방법과 한계</h2>
+  <ul>
+    <li>상인에게 파는 값은 게임에 정해진 값이고 수수료가 없습니다. 경매장은 수수료 5%를 뺍니다. '더 남는 곳'은 1회 이익이 큰 쪽을 고릅니다.</li>
+    <li>상인에게 팔 때는 완성품 수에 제한이 없으므로, 추천 제작량은 재료 매물로만 정합니다. 재료를 많이 살수록 값이 올라 이익이 줄 수 있습니다.</li>
+    <li>음식은 물약보다 찾는 사람이 적습니다. 한국 시세에는 하루에 몇 개 팔리는지가 없으니, 경매장에 올릴 때는 조금씩 만들어 확인하세요.</li>
+    <li>요리는 모닥불이나 화덕 옆에서만 할 수 있습니다. 축제 재료는 축제 상인에게 더 싸게 살 수 있습니다.</li>
+    <li>숙련도에 '약'이 붙은 것은 어림값입니다.</li>
+    <li>출처: 와우 포에버 클라이언트(상인이 사 주는 값, 제작 시간), <a href="https://metabot.gg/ko_KR/wow-forever" target="_blank" rel="noopener">MetaBot.GG(재료를 파는 상인)</a></li>
+  </ul>
+</section>
+</div>
+
 <div id="p-enchant" role="tabpanel" aria-labelledby="t-enchant" hidden>
 <section class="block" aria-labelledby="em-h">
   <h2 id="em-h" data-pic="inv_enchant_disenchant">마법부여 재료 시세</h2>
@@ -576,12 +617,13 @@
 <script src="ore.js?v=0e386b0bb"></script>
 <script src="farms.js?v=0927911eb"></script>
 <script src="trade.js?v=b3f77783b"></script>
-<script src="mats.js?v=6750c54ab"></script>
+<script src="mats.js?v=2bedc96d"></script>
 <script src="recipes.js?v=3a6853c7b"></script>
 <script src="made.js?v=32296c47b"></script>
 <script src="aid.js?v=f4fcc8ffb"></script>
+<script src="cook.js?v=a9b31350"></script>
 <script src="planner.js?v=752a1598b"></script>
-<script src="app.js?v=f83b1177b"></script>
-<script src="money.js?v=a955105eb"></script>
+<script src="app.js?v=f1b83a14"></script>
+<script src="money.js?v=f8c2ec6b"></script>
 </body>
 </html>

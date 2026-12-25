@@ -9,14 +9,15 @@ PvP 서버 경매장 시세(한국, 북미, 유럽, 중국의 얼라이언스와
 ## 파일
 
 - `index.html`, `style.css`, `app.js`: 화면과 시세 불러오기
-- `money.js`: 탭 전환과 채광, 던전, 무두질·사냥, 낚시, 응급치료, 마법부여, 제작, 거래·퀘스트, 비교 화면
+- `money.js`: 탭 전환과 채광, 던전, 무두질·사냥, 낚시, 응급치료, 요리, 마법부여, 제작, 거래·퀘스트, 비교 화면
 - `model.js`: 채집 수익 계산식과 캘 약초·광석 고르기
 - `route.js`: 약초 지점을 모두 도는 짧은 동선 찾기 (`node route.test.js`로 검증)
 - `planner.js`: 캔 약초를 여러 물약에 나눠 쓰는 최적 조합 계산 (`node planner.test.js`로 검증)
 - `worldmap.js`: 확대·축소되는 전체 지도
 - `aid.js`: 지역별 어획 비율, 상자 내용물, 응급치료 제작법을 배우는 곳. 손으로 정리한 자료입니다. (출처: Wowhead 기록을 옮긴 PewPewShop, MetaBot.GG)
 - `made.js`: 전문기술 제작법의 재료, 제작 시간, 재사용 대기시간 (`build_made.py`로 생성, 출처: AHledger, 와우 포에버 클라이언트)
-- `mats.js`: 연금술·응급치료 재료를 파는 상인, 직접 만드는 법, 얻는 곳 (출처: MetaBot.GG, AHledger)
+- `cook.js`: 요리를 상인에게 팔 때 받는 값 (`build_cook.py`로 생성, 출처: 와우 포에버 클라이언트)
+- `mats.js`: 연금술·응급치료·요리 재료를 파는 상인, 직접 만드는 법, 얻는 곳 (출처: MetaBot.GG, AHledger)
 - `recipes.js`: 도안 얻는 방법
 - `items.js`: 아이템 아이콘 이름, 제조 시간, 물약 효과
 - `data.js`: 약초 좌표, 동시 생성 수, 한국어 아이템 이름
