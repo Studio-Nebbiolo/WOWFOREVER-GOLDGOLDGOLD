@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>약초 수익 계산기 - 와우 포에버 한국 PvP</title>
-<link rel="stylesheet" href="style.css?v=4cc9aa91b">
+<link rel="stylesheet" href="style.css?v=15afe5ca">
 </head>
 <body>
 <header class="top">
@@ -77,6 +77,12 @@
       </div>
     </div>
     <p class="credit" id="map-credit"></p>
+    <div class="copy">
+      <button type="button" id="copy-way">동선 좌표 복사</button>
+      <span id="copy-state" role="status"></span>
+    </div>
+    <textarea id="way-text" rows="5" readonly hidden aria-label="동선 좌표"></textarea>
+    <p class="note"><a href="https://www.curseforge.com/wow/addons/tomtom">TomTom</a> 애드온용입니다. 게임에서 <code>/ttpaste</code>를 입력하고 열린 창에 붙여 넣으세요. <code>/cway</code>는 화살표를 가장 가까운 지점으로 맞추고, <code>/way reset all</code>은 찍힌 지점을 모두 지웁니다.</p>
     <div class="herb-head">
       <h3>채집할 약초</h3>
       <button type="button" id="auto">추천 조합으로</button>
@@ -161,6 +167,6 @@
 <script src="items.js?v=b956ee97b"></script>
 <script src="recipes.js?v=8ccb360ab"></script>
 <script src="planner.js?v=752a1598b"></script>
-<script src="app.js?v=ff4cbfeab"></script>
+<script src="app.js?v=01d85cdb"></script>
 </body>
 </html>

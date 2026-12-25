@@ -230,7 +230,7 @@
     if (!hit) {
       $('zone-h').textContent = '표시할 지역이 없습니다'; $('zone-gold').textContent = '';
       map.clear(); for (const id of ['facts', 'map-credit']) $(id).replaceChildren();
-      tb.replaceChildren(); state.result = null; state.zoneName = ''; drawMix(); return;
+      tb.replaceChildren(); showWay(null, []); state.result = null; state.zoneName = ''; drawMix(); return;
     }
     const { z } = hit, opt = options();
     let set = hit.r.herbs, r = hit.r;
@@ -248,6 +248,7 @@
     map.show(z, r.path.map(([x, y, h]) => ({ x, y, color: color[h], big: h === 'black-lotus', label: `${HERBS[h].name} ${x}, ${y}` })));
     $('map-credit').replaceChildren('좌표와 지도: ', el('a', { href: `https://metabot.gg/ko_KR/wow-forever/zones/${z.slug}`, textContent: `MetaBot.GG ${z.name}` }), '. 휠이나 두 손가락으로 확대하고 끌어서 옮깁니다. 점에 마우스를 올리면 좌표가 나옵니다.');
 
+    showWay(z, r.path);
     const rows = Object.fromEntries(r.rows.map((x) => [x.slug, x]));
     tb.replaceChildren(...eligible(z).sort((a, b) => (rows[b]?.income ?? -1) - (rows[a]?.income ?? -1)).map((h) => {
       const id = HERBS[h].id, on = set.has(h), p = price(id);
@@ -264,6 +265,28 @@
     }));
     label($('herbs'));
     state.result = r; state.zoneName = z.name; drawMix();
+  }
+
+  // 동선을 TomTom의 "/way #지도번호 x y 이름" 줄로 바꾼다. 지도 번호는 게임의 UiMapID이고 지도 그림 파일 이름과 같다.
+  const wayLines = (z, path) => {
+    const id = z.img.match(/(\d+)\.webp$/)[1];
+    return path.map(([x, y, h], i) => `/way #${id} ${x} ${y} ${HERBS[h].name} (${i + 1}/${path.length})`).join('\n');
+  };
+  function showWay(z, path) {
+    const text = path.length ? wayLines(z, path) : '';
+    $('copy-way').disabled = !text;
+    $('copy-way').textContent = text ? `동선 좌표 복사 (${path.length}곳)` : '동선 좌표 복사';
+    if ($('way-text').value !== text) { $('way-text').value = text; $('way-text').hidden = true; $('copy-state').textContent = ''; }
+  }
+  async function copyWay() {
+    const box = $('way-text'), text = box.value;
+    try {
+      await navigator.clipboard.writeText(text);
+      if (box.value === text) $('copy-state').textContent = '복사했습니다';
+    } catch { // 브라우저가 막으면 직접 복사할 수 있게 보여준다
+      box.hidden = false; box.focus(); box.select();
+      $('copy-state').textContent = '자동 복사가 막혔습니다. 아래 내용을 직접 복사하세요';
+    }
   }
 
   function priceInput(id, name, p) {
@@ -474,6 +497,7 @@
 
   drawBag();
   for (const b of document.querySelectorAll('[data-sort]')) b.onclick = () => { state.sort = b.dataset.sort; store.set('sort', state.sort); rankMix(); drawRank(); $('rank').scrollTop = 0; };
+  $('copy-way').onclick = copyWay;
   $('refresh').onclick = () => load(true);
   $('auto').onclick = () => { state.manual = null; drawZone(); };
   $('herb-only').onchange = $('liquid').onchange = () => { state.limit = FIRST; drawAlchemy(); };
