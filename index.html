@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hahmlet:wght@600;800&display=swap">
-<link rel="stylesheet" href="style.css?v=43714debb">
+<link rel="stylesheet" href="style.css?v=4779cadb">
 </head>
 <body>
 <div class="hero" aria-hidden="true"></div>
@@ -98,6 +98,16 @@
       <p id="zone-gold" class="gold-big"></p>
     </div>
     <dl id="facts" class="facts"></dl>
+    <section id="plan" class="hour plan" aria-labelledby="plan-h" hidden>
+      <h3 id="plan-h">전략</h3>
+      <div class="seg sort" role="group" aria-label="전략을 계산할 시세">
+        <button type="button" data-plan="week">평소 시세로</button>
+        <button type="button" data-plan="now">지금 시세로</button>
+      </div>
+      <dl id="plan-sum" class="facts"></dl>
+      <ol id="plan-steps"></ol>
+      <p id="plan-note" class="note"></p>
+    </section>
     <div class="map-wrap">
       <div class="map" id="map"></div>
       <div class="map-tools" role="group" aria-label="지도 조작">
@@ -154,7 +164,7 @@
 <section class="block" aria-labelledby="solo-h">
   <h2 id="solo-h" data-pic="inv_misc_bag_10">하나만 캐고 나머지는 사서 만들기</h2>
   <p class="note">약초 한 종류만 한 시간 캐고, 나머지 재료는 경매장과 상인에게 사서 만들 때의 시간당 금액입니다. 만들고 남은 약초는 그냥 판 값으로 넣었고, 금액 아래의 초록색은 캔 약초를 모두 그냥 팔 때보다 더 버는 돈입니다. 위의 '물약당 제작 한도'까지만 만듭니다.</p>
-  <p class="note">'지금 시세'가 '7일 시세'보다 훨씬 높으면 잠깐 오른 값일 수 있습니다. 지역 이름을 누르면 그 약초만 캐는 동선이 지도에 나옵니다.</p>
+  <p class="note">'지금 시세'가 '7일 시세'보다 훨씬 높으면 잠깐 오른 값일 수 있습니다. 지역 이름을 누르면 그 약초만 캐는 동선과, 사고 만들어 파는 순서가 위에 나옵니다.</p>
   <div class="seg sort alch-sort" role="group" aria-label="정렬 기준">
     <button type="button" data-solo-sort="week">7일 시세로 큰 순</button>
     <button type="button" data-solo-sort="now">지금 시세로 큰 순</button>
@@ -549,7 +559,7 @@
 <script src="made.js?v=32296c47b"></script>
 <script src="aid.js?v=f4fcc8ffb"></script>
 <script src="planner.js?v=752a1598b"></script>
-<script src="app.js?v=062218ccb"></script>
+<script src="app.js?v=158de3a4"></script>
 <script src="money.js?v=a955105eb"></script>
 </body>
 </html>
