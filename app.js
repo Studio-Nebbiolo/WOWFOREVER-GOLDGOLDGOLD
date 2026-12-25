@@ -5,13 +5,15 @@
   const $ = (id) => document.getElementById(id);
   const HYJAL = [[248823, '악몽풀'], [248821, '악마현자'], [248822, '죽음 연꽃']];
   const COLORS = ['#ff6b5e', '#ffd23f', '#4dd4ff', '#8cff66', '#d68bff', '#ff9d2e', '#ffffff', '#ff8fc7', '#5e8bff', '#2fe0b0'];
+  // 희귀 재료 배수: 유산 특전 '풍족한 수확'이 1점마다 20%씩 늘린다
+  const rareRate = () => ($('rare').checked ? 1 + num('harvest', 0, 5, 0) * 0.2 : 0);
   const byId = Object.fromEntries(Object.entries(HERBS).map(([s, h]) => [h.id, s]));
 
   const store = {
     get(k, f) { try { return JSON.parse(localStorage.getItem('herbcalc.' + k)) ?? f; } catch { return f; } },
     set(k, v) { try { localStorage.setItem('herbcalc.' + k, JSON.stringify(v)); } catch { /* 저장 불가 환경 */ } },
   };
-  const FIELDS = ['skill', 'alch-skill', 'level', 'mount', 'summon', 'gather', 'competition', 'detour', 'basis', 'kelp', 'rare'];
+  const FIELDS = ['skill', 'alch-skill', 'level', 'mount', 'summon', 'gather', 'competition', 'detour', 'basis', 'kelp', 'rare', 'harvest'];
   const prop = (f) => ($(f).type === 'checkbox' ? 'checked' : 'value');
   const saved = store.get('settings', {});
   // 예전에는 채집당 시간에 탈것 소환이 들어 있었으므로 저장된 값에서 그만큼 뺀다.
@@ -119,7 +121,7 @@
   };
   // 캘 때마다 내렸다가 다시 타므로 탈것을 고르면 소환 시간을 채집마다 더한다.
   const options = () => ({
-    mount: +$('mount').value, gather: num('gather', 1, 600, 12) + (+$('mount').value > 1 ? num('summon', 0, 60, 3) : 0), rare: $('rare').checked,
+    mount: +$('mount').value, gather: num('gather', 1, 600, 12) + (+$('mount').value > 1 ? num('summon', 0, 60, 3) : 0), rare: rareRate(),
     competition: num('competition', 0, 90, 30) / 100, detour: 1 + num('detour', 0, 200, 20) / 100,
   });
   const eligible = (z) => {
@@ -272,7 +274,7 @@
     return { ...res, picks };
   }
   const potionIncome = (r) => {
-    const m = bestMix(M.haul(r.rows, 1, HERBS, $('rare').checked), r.gold, 1);
+    const m = bestMix(M.haul(r.rows, 1, HERBS, rareRate()), r.gold, 1);
     return { total: m.rate, made: m.picks.map((x) => [x.r.result.id, kor(x.r.result.name)]) };
   };
   const byPotion = () => state.sort === 'potion';
@@ -317,7 +319,7 @@
     $('facts').replaceChildren(...[
       ['지역 레벨', z.level || '-'], ['한 바퀴', set.size ? `${Math.round(r.lap / 60)}분` : '-'],
       ['동선', `${(r.metres / 1000).toFixed(1)}km`], ['시간당 채집', `${Math.round(r.nodes)}회`], ['물약으로 만들면', `시간당 ${money(potionIncome(r).total)}`],
-      ...(opt.rare ? Object.entries(M.rareCount(r.rows)).map(([id, n]) => [item(id, `${MATS[id]}(추정)`), `시간당 ${n.toFixed(1)}개`]) : []),
+      ...(opt.rare ? Object.entries(M.rareCount(r.rows, opt.rare)).map(([id, n]) => [item(id, `${MATS[id]}(추정)`), `시간당 ${n.toFixed(1)}개`]) : []),
     ].map(([k, v]) => el('div', {}, el('dt', {}, k), el('dd', { textContent: v }))));
 
     map.show(z, r.path.map(([x, y, h]) => ({ x, y, color: color[h], big: h === 'black-lotus', label: `${HERBS[h].name} ${x}, ${y}` })));
@@ -445,7 +447,7 @@
     const own = $('mix-source').value === 'own';
     $('mix-hours-box').hidden = own; $('bag').hidden = !own;
     const hours = own ? 0 : num('mix-hours', 0.1, 24, 1);
-    const stock = own ? ownStock() : state.result ? M.haul(state.result.rows, hours, HERBS, $('rare').checked) : {};
+    const stock = own ? ownStock() : state.result ? M.haul(state.result.rows, hours, HERBS, rareRate()) : {};
     const worth = (q) => Object.entries(q).reduce((s, [id, n]) => s + n * (price(id) || 0), 0) * (1 - M.AH_CUT);
     // 지역 채집분은 시간당 1개가 안 되는 덤(검은 연꽃)도 평균값으로 넣어 순위의 금액과 맞춘다.
     const raw = own ? worth(stock) : state.result ? state.result.gold * hours : 0;

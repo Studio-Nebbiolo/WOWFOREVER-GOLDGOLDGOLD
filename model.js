@@ -24,11 +24,11 @@
   const rareOf = (slug) => RARE.find((x) => x.herbs.includes(slug));
   // 한 자리에서 나오는 개수. 광맥은 자료(ore.js)에 적힌 값을 쓴다.
   const perNode = (slug, herb) => herb.per ?? (slug === 'black-lotus' ? 1 : PER_NODE);
-  // 채집 1회에 함께 나오는 재료 [id, 기대 수량]
+  // 채집 1회에 함께 나오는 재료 [id, 기대 수량]. rare는 희귀 재료 확률에 곱하는 배수(0이면 빼고, 낭만 점수가 없으면 1, 5점이면 2)
   const extras = (slug, rare, herb) => {
     if (herb?.extra) return herb.extra;
     const x = rare && rareOf(slug);
-    return [...(EXTRAS[slug] || []), ...(x ? [[x.id, x.rate]] : [])];
+    return [...(EXTRAS[slug] || []), ...(x ? [[x.id, x.rate * rare]] : [])];
   };
 
   const d = (a, b) => Math.hypot(a[0] - b[0], (a[1] - b[1]) * ASPECT);
@@ -160,9 +160,9 @@
     return q;
   }
 
-  function rareCount(rows) {
+  function rareCount(rows, rare = 1) {
     const q = {};
-    for (const r of rows) { const x = rareOf(r.slug); if (x) q[x.id] = (q[x.id] || 0) + r.nodes * x.rate; }
+    for (const r of rows) { const x = rareOf(r.slug); if (x) q[x.id] = (q[x.id] || 0) + r.nodes * x.rate * rare; }
     return q;
   }
 
