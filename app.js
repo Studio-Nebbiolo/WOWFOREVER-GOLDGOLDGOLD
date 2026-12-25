@@ -18,10 +18,12 @@
   if ('gather' in saved && !('summon' in saved) && +saved.mount > 1) saved.gather = Math.max(3, saved.gather - 3);
   for (const f of FIELDS) if (f in saved) $(f)[prop(f)] = saved[f];
 
+  const FIRST = matchMedia('(max-width: 900px)').matches ? 10 : 20; // 연금술 표에 처음 보여줄 개수
+
   const state = {
     faction: store.get('side', 'alliance'), prices: {}, recipes: [], asOf: null, loadedAt: {}, cache: {},
     mine: store.get('mine', { horde: {}, alliance: {} }), zone: store.get('zone', null), manual: null,
-    ranking: [], limit: 20, hyjal: store.get('hyjal', {}), loadId: 0,
+    ranking: [], limit: FIRST, hyjal: store.get('hyjal', {}), loadId: 0,
     sort: store.get('sort', 'herb'), bag: store.get('bag', {}), result: null, zoneName: '',
   };
 
@@ -37,6 +39,11 @@
     const img = name ? el('img', { className: 'ic', src: `https://render.worldofwarcraft.com/us/icons/56/${name}.jpg`, alt: '', width: 20, height: 20, loading: 'lazy', referrerPolicy: 'no-referrer', onerror() { this.remove(); } }) : null;
     if (img) img.dataset.item = id;
     return img;
+  };
+  // 좁은 화면에서는 표의 행이 카드가 되고 머리글이 숨으므로, 칸마다 머리글을 이름표로 달아 둔다.
+  const label = (table) => {
+    const heads = [...table.tHead.rows[0].cells].map((c) => c.textContent);
+    for (const row of table.tBodies[0].rows) if (row.cells.length === heads.length) heads.forEach((h, i) => { if (i && h) row.cells[i].dataset.label = h; });
   };
   const effect = (id) => window.HERB_EFFECTS[id];
   const item = (id, text) => el('span', { className: 'it' }, icon(id), text);
@@ -255,6 +262,7 @@
         el('td', { className: 'n', textContent: on ? `${rows[h].qty < 10 ? rows[h].qty.toFixed(1) : Math.round(rows[h].qty)}개` : '-' }),
         el('td', { className: 'n gold', textContent: on ? money(rows[h].income) : '-' }));
     }));
+    label($('herbs'));
     state.result = r; state.zoneName = z.name; drawMix();
   }
 
@@ -355,6 +363,7 @@
       el('td', { className: 'n', textContent: p.listed }),
       el('td', { className: 'n' }, el('button', { type: 'button', textContent: '빼기', ariaLabel: `${kor(p.r.result.name)} 빼기`, onclick() { skipped.add(p.r.recipe.spellId); saveSkipped(); } })),
     )) : [el('tr', {}, el('td', { colSpan: 6, textContent: !Object.keys(stock).length ? '약초 수량을 입력하세요.' : '지금 시세로는 약초를 그냥 파는 편이 낫습니다.' }))]));
+    label($('mix'));
 
     const rest = Object.entries(left).filter(([, n]) => n > 0).sort((a, b) => b[1] * (price(b[0]) || 0) - a[1] * (price(a[0]) || 0));
     const buys = Object.entries(shop);
@@ -389,6 +398,7 @@
       el('td', { className: 'n', textContent: cost ? `${Math.round((gain / cost) * 100)}%` : '-' }),
       el('td', { className: 'n', textContent: r.resultListed ?? '-' }))));
     if (!list.length) tb.append(el('tr', {}, el('td', { colSpan: 7, textContent: '표시할 제작법이 없습니다.' })));
+    label($('alch'));
     $('more').hidden = list.length <= state.limit;
   }
 
@@ -414,8 +424,16 @@
   for (const b of document.querySelectorAll('[data-faction]')) b.onclick = () => { store.set('side', b.dataset.faction); pickFaction(b.dataset.faction); };
   for (const f of FIELDS) $(f).addEventListener('change', () => {
     store.set('settings', Object.fromEntries(FIELDS.map((k) => [k, $(k)[prop(k)]])));
-    state.manual = null; update();
+    showAdv(); state.manual = null; update();
   });
+  // 좁은 화면에서 접히는 상세 설정. 접어 둔 채로도 기본값과 다른 것이 있는지 알 수 있게 한다.
+  function showAdv() {
+    const n = [...$('adv').querySelectorAll('input, select')].filter((e) => (e.type === 'checkbox' ? e.checked !== e.defaultChecked
+      : e.options ? !e.selectedOptions[0]?.defaultSelected : e.value !== e.defaultValue)).length;
+    $('adv-state').textContent = n ? `${n}개 변경됨` : '기본값';
+  }
+  $('adv-toggle').onclick = () => $('adv-toggle').setAttribute('aria-expanded', $('adv').classList.toggle('open'));
+  showAdv();
   const MIX = ['mix-source', 'mix-hours', 'mix-share', 'mix-buy'], mixSaved = store.get('mix', {});
   for (const f of MIX) {
     const k = f === 'mix-buy' ? 'checked' : 'value';
@@ -458,7 +476,7 @@
   for (const b of document.querySelectorAll('[data-sort]')) b.onclick = () => { state.sort = b.dataset.sort; store.set('sort', state.sort); rankMix(); drawRank(); $('rank').scrollTop = 0; };
   $('refresh').onclick = () => load(true);
   $('auto').onclick = () => { state.manual = null; drawZone(); };
-  $('herb-only').onchange = $('liquid').onchange = () => { state.limit = 20; drawAlchemy(); };
+  $('herb-only').onchange = $('liquid').onchange = () => { state.limit = FIRST; drawAlchemy(); };
   $('more').onclick = () => { state.limit += 40; drawAlchemy(); };
   pickFaction(state.faction === 'horde' ? 'horde' : 'alliance');
 })();

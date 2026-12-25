@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>약초 수익 계산기 - 와우 포에버 한국 PvP</title>
-<link rel="stylesheet" href="style.css?v=cc0791b4b">
+<link rel="stylesheet" href="style.css?v=4cc9aa91">
 </head>
 <body>
 <header class="top">
@@ -33,6 +33,8 @@
       <option value="2">탈것 100%</option>
     </select>
   </label>
+  <button type="button" id="adv-toggle" aria-expanded="false" aria-controls="adv">상세 설정 <span id="adv-state"></span></button>
+  <div id="adv" class="adv">
   <label>탈것 소환 <span><input id="summon" type="number" min="0" max="60" step="0.5" value="3"> 초</span></label>
   <label>채집당 소요 <span><input id="gather" type="number" min="3" max="120" value="12"> 초</span></label>
   <label>경쟁자에게 뺏기는 비율 <span><input id="competition" type="number" min="0" max="90" step="5" value="30"> %</span></label>
@@ -46,6 +48,7 @@
   </label>
   <label class="check"><input id="kelp" type="checkbox"> 갈래물풀(수중) 포함</label>
   <label class="check"><input id="rare" type="checkbox" checked> 희귀 재료(추정) 포함</label>
+  </div>
 </section>
 
 <main>
@@ -158,6 +161,6 @@
 <script src="items.js?v=b956ee97b"></script>
 <script src="recipes.js?v=8ccb360ab"></script>
 <script src="planner.js?v=752a1598b"></script>
-<script src="app.js?v=3fcb61d7b"></script>
+<script src="app.js?v=ff4cbfea"></script>
 </body>
 </html>
