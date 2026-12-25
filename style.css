@@ -398,3 +398,19 @@ tbody tr:hover { background: color-mix(in srgb, var(--raise) 55%, transparent); 
 .plan-row { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; margin-top: 6px; font-size: 14px; }
 .plan .dim { color: var(--dim); font-size: 13px; } .plan li .gold { font-size: inherit; }
 .plan .how { margin-left: 28px; }
+.goal { margin: 14px 0 18px; padding: 14px 0 4px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.goal h4 { margin: 0 0 4px; font: 600 16px/1.4 var(--title); }
+.goal p { margin: 4px 0 8px; font-size: 14px; }
+.goal .low { color: #ffb35c; }
+.goal-mine { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 12px 0 4px; font-size: 14px; }
+.goal-mine label { display: flex; align-items: center; gap: 8px; }
+.goal-mine input { width: 84px; }
+.goal-mine select, .goal-mine input { min-height: 40px; }
+.goal summary { cursor: pointer; padding: 10px 0; font-size: 14px; }
+.goal td.gold { font-size: inherit; }
+/* 목표 표는 칸이 적어 휴대폰에서도 표 그대로 보여준다 */
+@media (max-width: 760px) {
+  .goal table { display: table; width: 100%; } .goal thead { display: table-header-group; position: static; clip-path: none; }
+  .goal tbody { display: table-row-group; } .goal tbody tr { display: table-row; }
+  .goal th, .goal td { padding: 8px 3px; font-size: 12.5px; } .goal td, .goal .it { white-space: normal; } .goal .ic { width: 26px; height: 26px; margin-right: 6px; } #goal-tiers :is(th, td) { padding-inline: 1px; font-size: 12px; } #goal-tiers td.gold { padding-left: 6px; } .goal th { white-space: normal; } .goal td.n { white-space: nowrap; }
+}

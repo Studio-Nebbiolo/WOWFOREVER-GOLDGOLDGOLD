@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hahmlet:wght@600;800&display=swap">
-<link rel="stylesheet" href="style.css?v=4779cadbb">
+<link rel="stylesheet" href="style.css?v=e4f093c8">
 </head>
 <body>
 <div class="hero" aria-hidden="true"></div>
@@ -105,6 +105,28 @@
         <button type="button" data-plan="now">지금 시세로</button>
       </div>
       <dl id="plan-sum" class="facts"></dl>
+      <div id="goal" class="goal">
+        <h4>얼마나 캐야 하나</h4>
+        <p id="goal-say"></p>
+        <div class="scroll"><table id="goal-herbs">
+          <thead><tr><th>약초</th><th class="n">1시간</th><th class="n">한 바퀴</th><th class="n">10분</th></tr></thead>
+          <tbody></tbody>
+        </table></div>
+        <div class="goal-mine">
+          <label>캔 약초 <select id="goal-herb"></select></label>
+          <label>개수 <input id="goal-n" type="number" min="1" step="1" inputmode="numeric"></label>
+          <label>걸린 시간(분) <input id="goal-min" type="number" min="1" step="1" value="60" inputmode="numeric"></label>
+        </div>
+        <p id="goal-out" role="status"></p>
+        <details>
+          <summary>덜 캐면 얼마를 버나</summary>
+          <div class="scroll"><table id="goal-tiers">
+            <thead><tr><th>캔 양</th><th class="n" id="goal-head">약초</th><th class="n">만들어 팔면</th><th class="n">약초만 팔면</th></tr></thead>
+            <tbody></tbody>
+          </table></div>
+          <p class="note">모든 약초를 같은 비율로 덜 캤다고 보고 계산합니다. 목표 개수는 설정의 탈것 속도, 채집 시간, 경쟁자에 따라 달라집니다.</p>
+        </details>
+      </div>
       <ol id="plan-steps"></ol>
       <p id="plan-note" class="note"></p>
     </section>
@@ -559,7 +581,7 @@
 <script src="made.js?v=32296c47b"></script>
 <script src="aid.js?v=f4fcc8ffb"></script>
 <script src="planner.js?v=752a1598b"></script>
-<script src="app.js?v=158de3a4b"></script>
+<script src="app.js?v=0e2ae2ee"></script>
 <script src="money.js?v=a955105eb"></script>
 </body>
 </html>

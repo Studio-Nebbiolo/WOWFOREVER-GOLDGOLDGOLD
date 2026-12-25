@@ -108,7 +108,7 @@
   const mine = () => (state.mine[house()] ??= {});
   const planSkip = new Set(); // 전략에서 번거롭기만 한 물약을 빼는 동안만 쓴다
   let basisAs = null; // 전략을 지금 시세로 계산하는 동안만 판매가 기준을 바꾼다
-  const withBasis = (b, run) => { basisAs = b; try { return run(); } finally { basisAs = null; } };
+  const withBasis = (b, run) => { const was = basisAs; basisAs = b; try { return run(); } finally { basisAs = was; } };
   const price = (id) => {
     if (mine()[id] != null) return mine()[id];
     const p = state.prices[id];
@@ -290,6 +290,37 @@
     });
     return { ...res, picks: Object.values(picks).sort((a, b) => b.total - a.total) };
   }
+  /* 채집 목표: 추정치대로 벌려면 약초마다 몇 개를 캐야 하는지, 덜 캐면 얼마가 되는지 보여준다.
+     덜 캔 만큼 모든 약초가 같은 비율로 줄었다고 보고 물약 조합을 다시 짠다. */
+  let goal = null;
+  const few = (n) => (n < 10 ? String(+n.toFixed(n < 1 ? 2 : 1)) : Math.floor(n + 1e-9).toLocaleString());
+  function drawGoal(z, sim, stock, mode, skip) {
+    const all = M.haul(sim.rows, 1000, HERBS, rareRate()); // 다른 약초에서 덤으로 나오는 검은 연꽃까지 센다
+    const herbs = sim.rows.map((x) => ({ id: HERBS[x.slug].id, qty: all[HERBS[x.slug].id] / 1000 })).filter((x) => x.qty >= 0.05);
+    const at = (f) => withBasis(mode === 'now' ? 'minBuyout' : null, () => {
+      for (const s of skip) planSkip.add(s);
+      try { return bestMix(M.haul(sim.rows.map((x) => ({ ...x, qty: x.qty * f, nodes: x.nodes * f })), 1, HERBS, rareRate()), sim.gold * f, 1).rate; } finally { planSkip.clear(); }
+    });
+    $('goal').hidden = !herbs.length;
+    if (!herbs.length) { goal = null; return; }
+    $('goal-say').textContent = `한 시간에 약 ${Math.round(sim.nodes)}번 캐야 합니다. 한 바퀴(약 ${Math.round(sim.lap / 60)}분)마다 아래 개수가 모이면 추정치대로 가고 있는 것입니다.`;
+    $('goal-herbs').tBodies[0].replaceChildren(...herbs.map((x) => el('tr', {}, el('td', {}, item(x.id, MATS[x.id])), ...[x.qty, x.qty * sim.lap / 3600, x.qty / 6].map((n) => el('td', { className: 'n', textContent: `${few(n)}개` })))));
+    const top = herbs[0];
+    $('goal-head').textContent = `${MATS[top.id]} (1시간)`;
+    $('goal-tiers').tBodies[0].replaceChildren(...[1, 0.75, 0.5, 0.25].map((f) => el('tr', {}, el('td', { textContent: `${f * 100}%` }), el('td', { className: 'n', textContent: `${few(top.qty * f)}개` }), el('td', { className: 'n gold', textContent: money(at(f)) }), el('td', { className: 'n', textContent: money(sim.gold * f) }))));
+    const pick = $('goal-herb'), same = goal?.zone === z.slug, was = pick.value;
+    pick.replaceChildren(...herbs.map((x) => el('option', { value: x.id, textContent: MATS[x.id] })));
+    if (same && herbs.some((x) => String(x.id) === was)) pick.value = was; else $('goal-n').value = '';
+    goal = { zone: z.slug, herbs, at };
+    checkGoal();
+  }
+  function checkGoal() {
+    const out = $('goal-out'), n = +$('goal-n').value, min = +$('goal-min').value, x = goal?.herbs.find((h) => String(h.id) === $('goal-herb').value);
+    if (!x || !(n > 0) || !(min > 0)) { out.textContent = '캔 개수와 걸린 시간을 넣으면 추정치에 맞는지 알려줍니다.'; out.className = 'dim'; return; }
+    const need = x.qty * min / 60, f = n / need, name = MATS[x.id];
+    out.className = f >= 0.95 ? 'up' : 'low';
+    out.textContent = `${min}분 목표는 ${few(need)}개이고, 지금은 목표의 ${Math.round(f * 100)}%입니다. 이 속도면 1시간에 ${name} 약 ${few(n * 60 / min)}개, 만들어 팔면 시간당 약 ${money(goal.at(f))}입니다. ${f > 1.05 ? '추정치보다 많이 캐고 있습니다.' : f >= 0.95 ? '추정치만큼 벌고 있습니다.' : '목표보다 적습니다. 경쟁자가 많다면 다른 지역과 비교해 보세요.'}`;
+  }
   /* 지역 전략: 한 시간 캔 약초로 무엇을 사서 만들고 얼마에 팔지 순서대로 적는다.
      now면 물약이 지금 최저가에 팔린다고 보고, 아니면 위에서 고른 판매가 기준(기본은 7일 중간값)을 쓴다. */
   function drawPlan(z, set, r) {
@@ -307,20 +338,26 @@
         small = true; for (const p of minor) planSkip.add(p.r.recipe.spellId);
         res = bestMix(stock, sim.gold, 1);
       }
+      const skip = [...planSkip];
       planSkip.clear();
+      drawGoal(z, sim, stock, mode, skip);
       const { picks } = res, left = { ...stock }, shop = {};
+      // 검은 연꽃처럼 몇 개 안 나오는 것은 평균을 소수로 적는다. 금액에는 평균값이 들어가므로 목록에도 있어야 합이 맞는다.
+      const mean = M.haul(sim.rows, 1000, HERBS, rareRate());
+      for (const id in mean) { mean[id] /= 1000; if (mean[id] < 10) left[id] = mean[id]; else mean[id] = stock[id]; }
+      const count = (n) => `${Number.isInteger(n) ? '' : '평균 '}${few(n)}개`, worth = (id) => mean[id] >= 0.01;
       for (const p of picks) {
         for (const id in p.used) left[id] -= p.used[id];
         for (const id in p.shop) { const e = shop[id] ??= { ...p.shop[id], qty: 0, cost: 0 }; e.qty += p.shop[id].qty; e.cost += p.shop[id].cost; }
       }
       const li = (title, ...kids) => el('li', {}, el('strong', { textContent: title }), ...kids), row = (id, text, ...more) => el('div', { className: 'plan-row' }, item(id, text), ...more);
       const dim = (t) => el('span', { className: 'dim', textContent: t }), gold = (t) => el('span', { className: 'gold', textContent: t });
-      const main = sim.rows.map((x) => HERBS[x.slug].id), also = Object.keys(stock).filter((id) => stock[id] > 0 && !main.includes(+id)), spare = Object.entries(left).filter(([id, n]) => n > 0 && price(id)).sort((a, b) => b[1] * price(b[0]) - a[1] * price(a[0]));
+      const main = sim.rows.map((x) => HERBS[x.slug].id), also = Object.keys(stock).filter((id) => worth(id) && !main.includes(+id)), spare = Object.entries(left).filter(([id, n]) => n >= 0.01 && price(id)).sort((a, b) => b[1] * price(b[0]) - a[1] * price(a[0]));
       const buys = Object.entries(shop).sort((a, b) => b[1].cost - a[1].cost), spend = buys.reduce((s, [, e]) => s + e.cost, 0);
       $('plan-h').textContent = `${z.name} 전략`;
       $('plan-sum').replaceChildren(...[['이대로 하면 시간당', money(res.rate)], ['약초만 팔면', money(sim.gold)], ['미리 필요한 골드', money(spend)]].map(([k, v]) => el('div', {}, el('dt', { textContent: k }), el('dd', { className: 'gold', textContent: v }))));
       $('plan-steps').replaceChildren(...[
-        li('캐기', el('p', {}, `한 시간 동안 아래 지도의 동선을 돕니다. 한 바퀴에 약 ${Math.round(sim.lap / 60)}분 걸립니다.`), ...main.filter((id) => stock[id] > 0).map((id) => row(id, `${MATS[id]} 약 ${stock[id].toLocaleString()}개`)), ...also.map((id) => row(id, `${MATS[id]} 약 ${stock[id].toLocaleString()}개`, dim('함께 나옴')))),
+        li('캐기', el('p', {}, `한 시간 동안 아래 지도의 동선을 돕니다. 한 바퀴에 약 ${Math.round(sim.lap / 60)}분 걸립니다.`), ...main.filter(worth).map((id) => row(id, `${MATS[id]} ${mean[id] < 10 ? count(mean[id]) : `약 ${few(mean[id])}개`}`)), ...also.map((id) => row(id, `${MATS[id]} ${mean[id] < 10 ? count(mean[id]) : `약 ${few(mean[id])}개`}`, dim('함께 나옴')))),
         picks.length ? li('사기', ...(buys.length ? buys.map(([id, e]) => {
           const shopHere = vendor(id) && e.each >= vendor(id), by = shopHere && window.HERB_MATS[id].by?.[state.faction];
           return row(id, `${e.name} ${e.qty.toLocaleString()}개`, dim(shopHere ? `상인에게 개당 ${money(e.each)}${by ? ` · ${by}` : ''}` : `경매장에서 개당 ${money(e.each)}쯤`), gold(money(e.cost)));
@@ -330,7 +367,7 @@
           const id = p.r.result.id, at = saleNow(id), floor = at - p.total / p.n / (p.made * keep), hot = mode === 'now' && spike(id);
           return el('div', { className: 'plan-item' }, row(id, `${kor(p.r.result.name)} ${(p.n * p.made).toLocaleString()}개`, gold(`개당 ${money(at)}`), hot ? el('span', { className: 'spike', textContent: '급등', title: hot }) : null),
             el('div', { className: 'how', textContent: `개당 ${money(floor)}보다 싸지면 만들지 말고 약초로 파세요.${hot ? ' 지금은 평소보다 비싸므로 몇 개만 올려 팔리는지 먼저 보세요.' : ''}` }));
-        }), ...spare.map(([id, n]) => row(id, `${picks.length ? '남은 ' : ''}${MATS[id]} ${n.toLocaleString()}개`, gold(`개당 ${money(price(id))}`)))),
+        }), ...spare.map(([id, n]) => row(id, `${picks.length ? '남은 ' : ''}${MATS[id]} ${count(n)}`, gold(`개당 ${money(price(id))}`)))),
       ].filter(Boolean));
       $('plan-note').textContent = picks.length ? `물약마다 등록 수의 ${num('mix-share', 1, 100, 10)}%까지만 만듭니다. 다 팔렸을 때의 금액이고, 경매장 수수료 5%는 뺐습니다.${small ? ' 조금밖에 못 버는 물약은 뺐습니다.' : ''}` : '지금 시세로는 만들어 파는 것보다 약초로 바로 파는 편이 낫습니다.';
     });
@@ -768,6 +805,7 @@
       held = null;
     });
   }
+  for (const id of ['goal-herb', 'goal-n', 'goal-min']) $(id).addEventListener('input', checkGoal);
   for (const b of document.querySelectorAll('[data-plan]')) b.onclick = () => { store.set('plan-basis', b.dataset.plan); drawZone(); };
   $('solo-more').onclick = () => { soloLimit += 24; drawSolo(); };
   // 아이콘 툴팁. 마우스는 올리면, 터치는 아이콘을 누르면, 키보드는 제작품 이름에 초점이 가면 뜬다.
