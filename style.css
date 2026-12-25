@@ -93,8 +93,17 @@ th, td { padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align:
 #alch td:nth-child(2) { color: var(--dim); font-size: 13px; min-width: 220px; }
 .up { color: var(--accent); font-weight: 600; } .down { color: var(--bad); }
 #more { margin-top: 12px; }
-#craft-here { margin-top: 18px; }
-#craft-here ul { margin: 6px 0 0; padding-left: 18px; }
+[hidden] { display: none !important; }
+.dim { color: var(--dim); }
+.mix-opts, .bag { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: end; margin-bottom: 14px; }
+.mix-opts label:not(.check), .bag label { display: grid; gap: 4px; font-size: 13px; color: var(--dim); }
+.bag { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px 14px; }
+.bag input { width: 100%; color: var(--ink); }
+#mix-sum { font-size: 16px; }
+#mix td:first-child { font-weight: 600; min-width: 130px; }
+#mix td:nth-child(3) { color: var(--dim); font-size: 13px; min-width: 200px; }
+#mix-rest { display: grid; gap: 4px; margin-top: 12px; font-size: 14px; }
+#mix-skipped { margin-top: 10px; }
 .hyjal { display: flex; flex-wrap: wrap; gap: 12px 24px; margin-bottom: 12px; }
 .hyjal label { display: grid; gap: 4px; font-size: 13px; color: var(--dim); }
 .method ul { margin: 10px 0; padding-left: 20px; max-width: 78ch; }

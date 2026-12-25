@@ -101,6 +101,19 @@
     return { herbs: set, ...simulate(zone, set, HERBS, price, opt, twoOpt(cur.path)) };
   }
 
-  const api = { simulate, best, subset, twoOpt, tourLength, nodeValue, AH_CUT, PER_NODE };
+  // 채집 결과를 아이템 id별 수량으로 바꾼다(함께 나오는 재료와 덤 검은 연꽃 포함).
+  function haul(rows, hours, HERBS) {
+    const q = {};
+    const add = (id, n) => { q[id] = (q[id] || 0) + n * hours; };
+    for (const r of rows) {
+      add(HERBS[r.slug].id, r.qty);
+      if (HERBS[r.slug].bonusLotus) add(LOTUS_ID, r.nodes * BONUS_LOTUS);
+      for (const [id, n] of EXTRAS[r.slug] || []) add(id, r.nodes * n);
+    }
+    for (const id in q) q[id] = Math.floor(q[id] + 1e-9);
+    return q;
+  }
+
+  const api = { haul, simulate, best, subset, twoOpt, tourLength, nodeValue, AH_CUT, PER_NODE };
   if (typeof module !== 'undefined') module.exports = api; else root.HerbModel = api;
 })(typeof window === 'undefined' ? globalThis : window);

@@ -19,6 +19,7 @@
     faction: store.get('faction', 'horde'), prices: {}, recipes: [], asOf: null, loadedAt: {}, cache: {},
     mine: store.get('mine', { horde: {}, alliance: {} }), zone: store.get('zone', null), manual: null,
     ranking: [], limit: 20, hyjal: store.get('hyjal', {}), loadId: 0,
+    bag: store.get('bag', {}), result: null, zoneName: '',
   };
 
   const slugOf = (n) => n.toLowerCase().replace(/'/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -148,8 +149,8 @@
     const tb = $('herbs').tBodies[0];
     if (!hit) {
       $('zone-h').textContent = '표시할 지역이 없습니다'; $('zone-gold').textContent = '';
-      for (const id of ['facts', 'map', 'map-credit', 'craft-here']) $(id).replaceChildren();
-      tb.replaceChildren(); return;
+      for (const id of ['facts', 'map', 'map-credit']) $(id).replaceChildren();
+      tb.replaceChildren(); state.result = null; state.zoneName = ''; drawMix(); return;
     }
     const { z } = hit, opt = options();
     let set = hit.r.herbs, r = hit.r;
@@ -185,11 +186,12 @@
       const dot = el('span', { className: 'dot' }); dot.style.background = color[h];
       return el('tr', { className: on ? '' : 'off' },
         el('td', {}, el('label', {}, box, dot, HERBS[h].name, spike(id) ? el('span', { className: 'spike', textContent: '급등', title: `지금 최저가 ${money(state.prices[id].minBuyout)}, 7일 중간값 ${money(state.prices[id].median7d)}` }) : null)),
+        el('td', { className: 'n dim', textContent: `${z.herbs[h].pins.length}곳 중 ${z.herbs[h].up}곳` }),
         el('td', { className: 'n' }, priceInput(id, HERBS[h].name, p), ' 실버'),
         el('td', { className: 'n', textContent: on ? `${rows[h].qty < 10 ? rows[h].qty.toFixed(1) : Math.round(rows[h].qty)}개` : '-' }),
         el('td', { className: 'n gold', textContent: on ? money(rows[h].income) : '-' }));
     }));
-    drawCraftHere(r);
+    state.result = r; state.zoneName = z.name; drawMix();
   }
 
   function priceInput(id, name, p) {
@@ -210,19 +212,84 @@
   }
   const priced = () => state.recipes.filter((r) => r.netValue != null && r.cost != null && !r.unpriced?.length);
 
-  function drawCraftHere(res) {
-    const have = Object.fromEntries(res.rows.map((x) => [HERBS[x.slug].id, x.qty]));
-    const list = priced().filter((r) => (r.resultListed || 0) >= 10).map((r) => {
-      const h = r.reagents.filter((x) => byId[x.id]);
-      if (!h.length || !h.every((x) => have[x.id])) return null;
-      const n = Math.min(...h.map((x) => have[x.id] / x.qty)), { gain } = margin(r);
-      return { r, n, total: n * gain };
-    }).filter((x) => x && x.total > 0 && x.n >= 0.5).sort((a, b) => b.total - a.total).slice(0, 5);
-    $('craft-here').replaceChildren(el('h3', { textContent: '여기서 캔 약초로 만들면 좋은 것' }));
-    if (!list.length) return $('craft-here').append(el('p', { className: 'note', textContent: '지금 시세로는 만들어 팔아도 약초를 그냥 파는 것보다 이득인 물약이 없습니다.' }));
-    $('craft-here').append(
-      el('p', { className: 'note', textContent: '한 시간 채집분을 그 물약에 모두 썼을 때, 약초로 파는 것보다 더 버는 금액입니다. 약초 외 재료는 사는 것으로 계산합니다.' }),
-      el('ul', {}, ...list.map(({ r, n, total }) => el('li', {}, `${kor(r.result.name)} ${n < 10 ? n.toFixed(1) : Math.floor(n)}회 `, el('span', { className: 'gold', textContent: `+${money(total)}` }), ` (등록 ${r.resultListed}개)`))));
+  // 물약 조합: 캔 약초를 어떤 물약 몇 개에 나눠 쓰고 무엇을 그냥 팔지 정한다.
+  const VIALS = new Set([3371, 3372, 8925, 18256]); // 병은 API가 준 구매가를 그대로 쓴다
+  const MATS = { ...Object.fromEntries(Object.values(HERBS).map((h) => [h.id, h.name])), 2452: '토끼엉겅퀴풀', 8153: '야생덩굴', ...Object.fromEntries(HYJAL) };
+  const skipped = new Set(store.get('skipped', []));
+  const saveSkipped = () => { store.set('skipped', [...skipped]); drawMix(); };
+
+  function ownStock() {
+    return Object.fromEntries(Object.entries(state.bag).filter(([id, n]) => MATS[id] && n > 0));
+  }
+
+  // 물약은 지금 최저가보다 비싸게 팔 수 없고, 재료는 지금 사는 값보다 싸게 살 수 없다고 본다.
+  // 7일 중간값만 쓰면 이미 값이 떨어진 물약이 이득인 것처럼 뽑힌다.
+  const saleNow = (id) => {
+    const p = price(id), low = state.prices[id]?.minBuyout;
+    return mine()[id] != null || low == null ? p : Math.min(p, low);
+  };
+  const buyNow = (x) => mine()[x.id] ?? (VIALS.has(x.id) ? x.price : Math.max(price(x.id) ?? 0, x.price));
+
+  function mixCandidates(stock) {
+    const share = num('mix-share', 1, 100, 10) / 100, buy = $('mix-buy').checked, keep = 1 - M.AH_CUT;
+    return priced().map((r) => {
+      const listed = r.resultListed || 0, sale = saleNow(r.result.id);
+      if (listed < 10 || !sale || skipped.has(r.recipe.spellId)) return null;
+      const use = {}, bought = []; let cost = 0;
+      for (const x of r.reagents) {
+        if (stock[x.id] > 0) { use[x.id] = x.qty; cost += x.qty * (price(x.id) || 0) * keep; continue; }
+        if (MATS[x.id] && !buy) return null;
+        const each = buyNow(x);
+        bought.push({ name: kor(x.name), qty: x.qty, each }); cost += x.qty * each;
+      }
+      if (!Object.keys(use).length) return null;
+      const made = (r.result.qtyMin + r.result.qtyMax) / 2 || 1;
+      return { r, use, bought, listed, made, gain: sale * made * keep - cost, cap: Math.max(1, Math.floor((listed * share) / made)) };
+    }).filter(Boolean);
+  }
+
+  function drawMix() {
+    const own = $('mix-source').value === 'own';
+    $('mix-hours-box').hidden = own; $('bag').hidden = !own;
+    const stock = own ? ownStock() : state.result ? M.haul(state.result.rows, num('mix-hours', 0.1, 24, 1), HERBS) : {};
+    const items = mixCandidates(stock), res = window.PotionPlanner.plan(items, stock);
+    const picks = items.map((x, i) => ({ ...x, n: res.counts[i] })).filter((x) => x.n > 0).sort((a, b) => b.n * b.gain - a.n * a.gain);
+    const worth = (q) => Object.entries(q).reduce((s, [id, n]) => s + n * (price(id) || 0), 0) * (1 - M.AH_CUT);
+    const left = { ...stock }, shop = {};
+    for (const p of picks) {
+      for (const id in p.use) left[id] -= p.n * p.use[id];
+      for (const b of p.bought) { const e = (shop[b.name] ??= { qty: 0, cost: 0 }); e.qty += p.n * b.qty; e.cost += p.n * b.qty * b.each; }
+    }
+    const raw = worth(stock);
+    $('mix-title').textContent = own ? '가진 약초로 만드는 최적 조합' : `${state.zoneName || '선택한 지역'}에서 캔 약초의 최적 조합`;
+    $('mix-sum').replaceChildren(...[['약초로만 팔면', raw], ['조합대로 만들면', raw + res.gain], ['더 버는 금액', res.gain]].map(([k, v]) =>
+      el('div', {}, el('dt', { textContent: k }), el('dd', { className: 'gold', textContent: money(v) }))));
+
+    $('mix').tBodies[0].replaceChildren(...(picks.length ? picks.map((p) => el('tr', {},
+      el('td', { textContent: kor(p.r.result.name) }),
+      el('td', { className: 'n', textContent: `${p.n * p.made}개` }),
+      el('td', { textContent: Object.entries(p.use).map(([id, q]) => `${MATS[id] || id} ${q * p.n}`).join(', ') }),
+      el('td', { className: 'n up', textContent: `+${money(p.n * p.gain)}` }),
+      el('td', { className: 'n', textContent: p.listed }),
+      el('td', { className: 'n' }, el('button', { type: 'button', textContent: '빼기', ariaLabel: `${kor(p.r.result.name)} 빼기`, onclick() { skipped.add(p.r.recipe.spellId); saveSkipped(); } })),
+    )) : [el('tr', {}, el('td', { colSpan: 6, textContent: !Object.keys(stock).length ? '약초 수량을 입력하세요.' : '지금 시세로는 약초를 그냥 파는 편이 낫습니다.' }))]));
+
+    const rest = Object.entries(left).filter(([, n]) => n > 0).sort((a, b) => b[1] * (price(b[0]) || 0) - a[1] * (price(a[0]) || 0));
+    const buys = Object.entries(shop);
+    $('mix-rest').replaceChildren(
+      el('p', {}, el('strong', { textContent: '그냥 팔 약초: ' }), rest.map(([id, n]) => `${MATS[id] || id} ${n}`).join(', ') || '없음'),
+      el('p', {}, el('strong', { textContent: '살 재료: ' }), buys.length ? `${buys.map(([n, e]) => `${n} ${e.qty}`).join(', ')} (${money(buys.reduce((s, [, e]) => s + e.cost, 0))})` : '없음'));
+    if (!res.exact) $('mix-rest').append(el('p', { className: 'note', textContent: '경우의 수가 많아 최적에 아주 가까운 조합을 보여줍니다.' }));
+    const names = state.recipes.filter((r) => skipped.has(r.recipe.spellId)).map((r) => kor(r.result.name));
+    $('mix-skipped').replaceChildren(...(names.length ? [`뺀 제조법: ${names.join(', ')} `, el('button', { type: 'button', textContent: '모두 되돌리기', onclick() { skipped.clear(); saveSkipped(); } })] : []));
+  }
+
+  function drawBag() {
+    $('bag').replaceChildren(...Object.entries(MATS).sort((a, b) => (HERBS[byId[b[0]]]?.skill ?? 301) - (HERBS[byId[a[0]]]?.skill ?? 301)).map(([id, name]) =>
+      el('label', {}, name, el('input', { type: 'number', min: 0, step: 1, value: state.bag[id] || '', placeholder: '0', oninput() {
+        const n = Math.floor(parseFloat(this.value)); if (n > 0) state.bag[id] = n; else delete state.bag[id];
+        store.set('bag', state.bag); drawMix();
+      } }))));
   }
 
   function drawAlchemy() {
@@ -267,6 +334,13 @@
     store.set('settings', Object.fromEntries(FIELDS.map((k) => [k, k === 'kelp' ? $(k).checked : $(k).value])));
     state.manual = null; update();
   });
+  const MIX = ['mix-source', 'mix-hours', 'mix-share', 'mix-buy'], mixSaved = store.get('mix', {});
+  for (const f of MIX) {
+    const k = f === 'mix-buy' ? 'checked' : 'value';
+    if (f in mixSaved) $(f)[k] = mixSaved[f];
+    $(f).addEventListener('change', () => { store.set('mix', { ...store.get('mix', {}), [f]: $(f)[k] }); drawMix(); });
+  }
+  drawBag();
   $('refresh').onclick = () => load(true);
   $('auto').onclick = () => { state.manual = null; drawZone(); };
   $('herb-only').onchange = $('liquid').onchange = () => { state.limit = 20; drawAlchemy(); };

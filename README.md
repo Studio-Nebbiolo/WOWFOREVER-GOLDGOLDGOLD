@@ -10,6 +10,7 @@
 
 - `index.html`, `style.css`, `app.js`: 화면과 시세 불러오기
 - `model.js`: 수익 계산식
+- `planner.js`: 캔 약초를 여러 물약에 나눠 쓰는 최적 조합 계산 (`node planner.test.js`로 검증)
 - `data.js`: 약초 좌표, 동시 생성 수, 한국어 아이템 이름
 - `build_data.py`: 저장해 둔 MetaBot 약초 지도 페이지에서 `data.js`를 만드는 스크립트
 

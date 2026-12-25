@@ -64,13 +64,36 @@
       <button type="button" id="auto">추천 조합으로</button>
     </div>
     <div class="scroll"><table id="herbs">
-      <thead><tr><th>약초</th><th class="n">개당 시세</th><th class="n">시간당 수량</th><th class="n">시간당 수익</th></tr></thead>
+      <thead><tr><th>약초</th><th class="n">동시에 뜨는 곳</th><th class="n">개당 시세</th><th class="n">시간당 수량</th><th class="n">시간당 수익</th></tr></thead>
       <tbody></tbody>
     </table></div>
     <p class="note">시세 칸을 고치면 내가 본 가격으로 다시 계산합니다. 비우면 API 시세로 돌아갑니다.</p>
-    <div id="craft-here"></div>
   </section>
 </main>
+
+<section class="block" aria-labelledby="mix-title">
+  <h2 id="mix-title">캔 약초의 최적 조합</h2>
+  <p class="note">약초를 그냥 파는 것보다 이득일 때만 물약에 나눠 씁니다. 못 만드는 물약은 '빼기'를 누르면 나머지로 다시 계산합니다.</p>
+  <div class="mix-opts">
+    <label>계산할 약초
+      <select id="mix-source">
+        <option value="zone" selected>위 지역에서 캘 양</option>
+        <option value="own">내가 가진 수량</option>
+      </select>
+    </label>
+    <label id="mix-hours-box">채집 시간 <span><input id="mix-hours" type="number" min="0.5" max="24" step="0.5" value="1"> 시간</span></label>
+    <label>물약당 제작 한도 <span>등록 수의 <input id="mix-share" type="number" min="1" max="100" value="10"> %</span></label>
+    <label class="check"><input id="mix-buy" type="checkbox"> 없는 약초는 사서 쓰기</label>
+  </div>
+  <div id="bag" class="bag" hidden></div>
+  <dl id="mix-sum" class="facts"></dl>
+  <div class="scroll"><table id="mix">
+    <thead><tr><th>만들 물약</th><th class="n">개수</th><th>쓰는 약초</th><th class="n">더 버는 금액</th><th class="n">등록 수</th><th></th></tr></thead>
+    <tbody></tbody>
+  </table></div>
+  <div id="mix-rest"></div>
+  <p id="mix-skipped" class="note"></p>
+</section>
 
 <section class="block" aria-labelledby="hyjal-h">
   <h2 id="hyjal-h">하이잘 산 신규 약초</h2>
@@ -103,6 +126,8 @@
     <li>채집 1회에 평균 4개(2~6개)로 계산합니다. 2026년 12월 17일 핫픽스로 두 배가 된 수치입니다. 검은 연꽃은 1개, 고급 약초에서 덤으로 나오는 검은 연꽃은 2%(공지 1~3%)로 잡았습니다.</li>
     <li>주름진 이끼, 장미갓, 가시덩굴 같은 희귀 재료는 확률이 공개되지 않아 뺐습니다. 실제 수익은 이만큼 더 높을 수 있습니다.</li>
     <li>시세는 플레이어가 애드온으로 올린 스캔이라 몇 시간에서 며칠 늦을 수 있고, 스캔마다 값이 크게 다르기도 합니다. 그래서 약초는 7일 중간값을 기본으로 씁니다. 팔기 전에 게임 안 가격을 확인하고, 다르면 시세 칸을 고치세요.</li>
+    <li>지도에 찍힌 지점이 모두 차 있는 것은 아닙니다. 약초마다 동시에 뜨는 개수가 정해져 있고, 캐면 같은 묶음의 다른 지점에 다시 나옵니다. 표의 "동시에 뜨는 곳"이 그 수이며 계산에 들어가 있습니다.</li>
+    <li>한국 서버는 하루 판매량 자료가 없어, 최적 조합은 물약마다 경매장 등록 수의 10%까지만 만드는 것으로 제한합니다. 물약 값은 위에서 고른 기준과 지금 최저가 중 낮은 쪽을, 사는 재료는 높은 쪽을 씁니다. 약초 값은 고른 기준 그대로입니다.</li>
     <li>한 번에 많이 올리면 가격이 떨어집니다. 등록 보증금과 유찰도 계산에 없습니다.</li>
   </ul>
   <p class="credit">시세: <a id="ahl" href="https://ahledger.com/">Prices from AHledger</a>. 약초 좌표: <a href="https://metabot.gg/ko_KR/wow-forever/map/farming">MetaBot.GG 약초·광석 지도</a>. Blizzard Entertainment와 무관한 개인용 도구입니다.</p>
@@ -110,6 +135,7 @@
 
 <script src="data.js"></script>
 <script src="model.js"></script>
+<script src="planner.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
