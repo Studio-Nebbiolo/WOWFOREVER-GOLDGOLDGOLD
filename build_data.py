@@ -87,5 +87,13 @@ for s, h in HERBS.items(): ko[s] = h[2]
 print('zones', len(zones), 'pins', sum(len(d['pins']) for z in zones.values() for d in z['herbs'].values()), 'names', len(ko))
 for z in zones.values(): print(z['name'], z['slug'], z['level'], 'width', z['width'], 'spread%', z['spread'], {h:(len(d['pins']), d['up']) for h, d in z['herbs'].items()})
 for z in zones.values(): z.pop('spread')
+# 전체 지도에서의 지역 위치(왼쪽, 위, 오른쪽, 아래 %). 지역 상자는 대륙 지도 기준이라 전체 지도 기준으로 바꾼다.
+wm = (src/'worldmap.html').read_text(encoding='utf8').replace('\\"', '"')
+views = json.JSONDecoder().raw_decode(wm[wm.index('"views":[{') + 8:])[0]
+by_id, by_img = {v['id']: v for v in views}, {v['img']: v for v in views}
+for z in zones.values():
+    v = by_img[z['img']]; b, c = v['box'], by_id[v['parent']]['box']
+    f = lambda p, lo, hi: round(lo + p / 100 * (hi - lo), 3)
+    z['box'] = [f(b[0], c[0], c[2]), f(b[1], c[1], c[3]), f(b[2], c[0], c[2]), f(b[3], c[1], c[3])]
 data = {'fetched':'2026-12-25','herbs':{s:{'id':v[0],'skill':v[1],'name':v[2],'bonusLotus':bool(v[3]),'respawn':3600 if s=='black-lotus' else 300} for s, v in HERBS.items()},'zones':list(zones.values()),'ko':ko}
 out.write_text('window.HERB_DATA = '+json.dumps(data, ensure_ascii=False, separators=(',',':'))+';\n', encoding='utf8')

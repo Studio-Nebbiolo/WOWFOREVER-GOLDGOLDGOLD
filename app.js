@@ -46,6 +46,11 @@
   }
   const silver = (c) => String(+(c / 100).toFixed(2));
 
+  const map = window.WorldMap($('map'), { onPick: (slug) => pickZone(slug) });
+  const pickZone = (slug) => { state.zone = slug; state.manual = null; store.set('zone', slug); drawRank(); drawZone(); map.focus(); };
+  $('map-all').onclick = () => map.reset(); $('map-zone').onclick = () => map.focus();
+  $('map-in').onclick = () => map.zoom(1.6); $('map-out').onclick = () => map.zoom(1 / 1.6);
+
   const mine = () => state.mine[state.faction];
   const price = (id) => {
     if (mine()[id] != null) return mine()[id];
@@ -128,12 +133,13 @@
       .filter((x) => x.r && x.r.gold > 0)
       .sort((a, b) => b.r.gold - a.r.gold);
     if (!state.ranking.some((x) => x.z.slug === state.zone)) { state.zone = state.ranking[0]?.z.slug || null; state.manual = null; }
+    map.places(state.ranking.map(({ z, r }) => ({ z, label: `${z.name} 시간당 ${money(r.gold)}` })));
     drawRank(); drawZone(); drawAlchemy(); drawHyjal();
   }
 
   function drawRank() {
     $('rank').replaceChildren(...state.ranking.map(({ z, r }, i) => {
-      const b = el('button', { type: 'button', onclick: () => { state.zone = z.slug; state.manual = null; store.set('zone', z.slug); drawRank(); drawZone(); } },
+      const b = el('button', { type: 'button', onclick: () => pickZone(z.slug) },
         el('span', { className: 'no', textContent: i + 1 }),
         el('span', { className: 'zn' }, z.name + ' ', el('span', { textContent: z.level })),
         el('span', { className: 'gold', textContent: money(r.gold) }),
@@ -149,7 +155,7 @@
     const tb = $('herbs').tBodies[0];
     if (!hit) {
       $('zone-h').textContent = '표시할 지역이 없습니다'; $('zone-gold').textContent = '';
-      for (const id of ['facts', 'map', 'map-credit']) $(id).replaceChildren();
+      map.clear(); for (const id of ['facts', 'map-credit']) $(id).replaceChildren();
       tb.replaceChildren(); state.result = null; state.zoneName = ''; drawMix(); return;
     }
     const { z } = hit, opt = options();
@@ -164,18 +170,8 @@
       ['동선', `${(r.metres / 1000).toFixed(1)}km`], ['시간당 채집', `${Math.round(r.nodes)}회`],
     ].map(([k, v]) => el('div', {}, el('dt', { textContent: k }), el('dd', { textContent: v }))));
 
-    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    svg.setAttribute('viewBox', '0 0 300 200'); svg.setAttribute('role', 'img');
-    svg.setAttribute('aria-label', `${z.name} 약초 지점과 추천 동선`);
-    const node = (t, a) => { const n = document.createElementNS(svg.namespaceURI, t); for (const k in a) n.setAttribute(k, a[k]); return n; };
-    if (r.path.length > 1) svg.append(node('path', { d: 'M' + r.path.map((p) => `${p[0] * 3} ${p[1] * 2}`).join('L') + 'Z' }));
-    for (const [x, y, h] of r.path) {
-      const c = node('circle', { cx: x * 3, cy: y * 2, r: h === 'black-lotus' ? 3 : 2, fill: color[h] });
-      const t = node('title', {}); t.textContent = `${HERBS[h].name} ${x}, ${y}`; c.append(t); svg.append(c);
-    }
-    const img = el('img', { src: 'https://metabot.gg' + z.img, alt: '', referrerPolicy: 'no-referrer', onerror() { this.remove(); } });
-    $('map').replaceChildren(img, svg);
-    $('map-credit').replaceChildren('좌표와 지도: ', el('a', { href: `https://metabot.gg/ko_KR/wow-forever/zones/${z.slug}`, textContent: `MetaBot.GG ${z.name}` }), '. 점에 마우스를 올리면 좌표가 나옵니다.');
+    map.show(z, r.path.map(([x, y, h]) => ({ x, y, color: color[h], big: h === 'black-lotus', label: `${HERBS[h].name} ${x}, ${y}` })));
+    $('map-credit').replaceChildren('좌표와 지도: ', el('a', { href: `https://metabot.gg/ko_KR/wow-forever/zones/${z.slug}`, textContent: `MetaBot.GG ${z.name}` }), '. 휠이나 두 손가락으로 확대하고 끌어서 옮깁니다. 점에 마우스를 올리면 좌표가 나옵니다.');
 
     const rows = Object.fromEntries(r.rows.map((x) => [x.slug, x]));
     tb.replaceChildren(...eligible(z).sort((a, b) => (rows[b]?.income ?? -1) - (rows[a]?.income ?? -1)).map((h) => {
@@ -230,6 +226,20 @@
   };
   const buyNow = (x) => mine()[x.id] ?? (VIALS.has(x.id) ? x.price : Math.max(price(x.id) ?? 0, x.price));
 
+  // 도안 얻는 방법 한 줄. gain은 1회 만들 때 남는 돈으로, 도안 값을 몇 번 만에 뽑는지 보여준다.
+  const FAVOR = { horde: '불모의 땅 크로스로드 근처 연금술사 두렐(49.8, 29.4)', alliance: '붉은마루 산맥 남서쪽 니나 슈어파이어(10.8, 72.4)' };
+  function howTo(r, gain) {
+    const x = window.HERB_RECIPES[slugOf(r.result.name)];
+    if (!x) return null;
+    const ah = x.id && state.prices[x.id]?.minBuyout, bits = [];
+    if (x.favor) bits.push(`${FAVOR[state.faction]}에게 상인의 호의 ${x.favor}${x.rep ? `, 평판 ${x.rep}부터` : ''}`);
+    else bits.push(x[state.faction] || x.how || '얻는 곳 미확인');
+    if (x.old || x[`old_${state.faction}`]) bits.push('(클래식 자료)');
+    const e = el('div', { className: 'how' }, `숙련도 ${x.skill} · ${bits.join(' ')}`);
+    if (ah) e.append(' · ', el('span', { className: 'gold', textContent: `도안 경매장 ${money(ah)}` }), gain > 0 ? ` (${Math.ceil(ah / gain).toLocaleString()}번 만들면 본전)` : '');
+    return e;
+  }
+
   function mixCandidates(stock) {
     const share = num('mix-share', 1, 100, 10) / 100, buy = $('mix-buy').checked, keep = 1 - M.AH_CUT;
     return priced().map((r) => {
@@ -266,7 +276,7 @@
       el('div', {}, el('dt', { textContent: k }), el('dd', { className: 'gold', textContent: money(v) }))));
 
     $('mix').tBodies[0].replaceChildren(...(picks.length ? picks.map((p) => el('tr', {},
-      el('td', { textContent: kor(p.r.result.name) }),
+      el('td', {}, kor(p.r.result.name), howTo(p.r, p.gain)),
       el('td', { className: 'n', textContent: `${p.n * p.made}개` }),
       el('td', { textContent: Object.entries(p.use).map(([id, q]) => `${MATS[id] || id} ${q * p.n}`).join(', ') }),
       el('td', { className: 'n up', textContent: `+${money(p.n * p.gain)}` }),
@@ -300,7 +310,7 @@
       .map((r) => ({ r, ...margin(r) })).sort((a, b) => b.gain - a.gain);
     const tb = $('alch').tBodies[0];
     tb.replaceChildren(...list.slice(0, state.limit).map(({ r, cost, gain }) => el('tr', {},
-      el('td', { textContent: kor(r.result.name) }),
+      el('td', {}, kor(r.result.name), howTo(r, gain)),
       el('td', { textContent: r.reagents.map((x) => `${kor(x.name)} ${x.qty}`).join(', ') }),
       el('td', { className: 'n', textContent: money(cost) }), el('td', { className: 'n', textContent: money(r.netValue) }),
       el('td', { className: 'n ' + (gain > 0 ? 'up' : 'down'), textContent: money(gain) }),
