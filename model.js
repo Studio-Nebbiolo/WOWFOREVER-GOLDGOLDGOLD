@@ -12,6 +12,20 @@
     'purple-lotus': [[8153, 0.096 * 2]],
   };
   const LOTUS_ID = 13468;
+  /* 희귀 재료: 공식 확률은 없고, Booty Bay Broker가 플레이어 기록으로 집계한 시간당 개수를 채집 1회당으로 바꾼 추정치다.
+     이끼: 불모의 땅 59회에 3.8개. 장미갓: 화염초 100개에 4.3개. 가시덩굴: 악령의 숲 약초 약 85개에 6.8개, 아즈샤라 약 93개에 5.9개.
+     집계 시점은 채집량이 두 배가 되기 전이라 약초 2개를 채집 1회로 본다. */
+  const RARE = [
+    { id: 249399, rate: 0.06, herbs: ['earthroot', 'mageroyal', 'briarthorn', 'stranglekelp', 'bruiseweed', 'wild-steelbloom', 'kingsblood'] },
+    { id: 249424, rate: 0.08, herbs: ['liferoot', 'fadeleaf', 'goldthorn', 'khadgars-whisker', 'wintersbite', 'firebloom', 'purple-lotus'] },
+    { id: 249274, rate: 0.13, herbs: ['arthas-tears', 'sungrass', 'blindweed', 'ghost-mushroom', 'gromsblood', 'golden-sansam', 'dreamfoil', 'mountain-silversage', 'plaguebloom', 'icecap'] },
+  ];
+  const rareOf = (slug) => RARE.find((x) => x.herbs.includes(slug));
+  // 채집 1회에 함께 나오는 재료 [id, 기대 수량]
+  const extras = (slug, rare) => {
+    const x = rare && rareOf(slug);
+    return [...(EXTRAS[slug] || []), ...(x ? [[x.id, x.rate]] : [])];
+  };
 
   const d = (a, b) => Math.hypot(a[0] - b[0], (a[1] - b[1]) * ASPECT);
 
@@ -49,11 +63,11 @@
   }
 
   // 채집 1회의 경매장 수령액(코퍼, 수수료 5% 제외 후)
-  function nodeValue(slug, herb, price) {
+  function nodeValue(slug, herb, price, rare) {
     const own = price(herb.id) || 0;
     let v = own * (slug === 'black-lotus' ? 1 : PER_NODE);
     if (herb.bonusLotus) v += BONUS_LOTUS * (price(LOTUS_ID) || 0);
-    for (const [id, q] of EXTRAS[slug] || []) v += q * (price(id) || 0);
+    for (const [id, q] of extras(slug, rare)) v += q * (price(id) || 0);
     return v * (1 - AH_CUT);
   }
 
@@ -76,7 +90,7 @@
     let gold = 0, nodes = 0;
     const rows = list.map((h) => {
       const perHour = ((zone.herbs[h].up * 3600) / (HERBS[h].respawn + T / 2)) * keep;
-      const income = perHour * nodeValue(h, HERBS[h], price);
+      const income = perHour * nodeValue(h, HERBS[h], price, opt.rare);
       gold += income; nodes += perHour;
       return { slug: h, nodes: perHour, qty: perHour * (h === 'black-lotus' ? 1 : PER_NODE), income };
     }).sort((a, b) => b.income - a.income);
@@ -102,18 +116,24 @@
   }
 
   // 채집 결과를 아이템 id별 수량으로 바꾼다(함께 나오는 재료와 덤 검은 연꽃 포함).
-  function haul(rows, hours, HERBS) {
+  function haul(rows, hours, HERBS, rare) {
     const q = {};
     const add = (id, n) => { q[id] = (q[id] || 0) + n * hours; };
     for (const r of rows) {
       add(HERBS[r.slug].id, r.qty);
       if (HERBS[r.slug].bonusLotus) add(LOTUS_ID, r.nodes * BONUS_LOTUS);
-      for (const [id, n] of EXTRAS[r.slug] || []) add(id, r.nodes * n);
+      for (const [id, n] of extras(r.slug, rare)) add(id, r.nodes * n);
     }
     for (const id in q) q[id] = Math.floor(q[id] + 1e-9);
     return q;
   }
 
-  const api = { haul, simulate, best, subset, twoOpt, tourLength, nodeValue, AH_CUT, PER_NODE };
+  function rareCount(rows) {
+    const q = {};
+    for (const r of rows) { const x = rareOf(r.slug); if (x) q[x.id] = (q[x.id] || 0) + r.nodes * x.rate; }
+    return q;
+  }
+
+  const api = { haul, rareCount, simulate, best, subset, twoOpt, tourLength, nodeValue, AH_CUT, PER_NODE };
   if (typeof module !== 'undefined') module.exports = api; else root.HerbModel = api;
 })(typeof window === 'undefined' ? globalThis : window);

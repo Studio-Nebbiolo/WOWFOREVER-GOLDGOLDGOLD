@@ -89,6 +89,25 @@
     return { counts: full, gain: bestV, exact };
   }
 
-  const api = { plan, simplex };
+  /* (base + 물약 이익) / (hours + 제조 시간)이 가장 큰 조합. items에는 1회 제조 시간 time(시간 단위)이 더 있다.
+     제조에 쓴 시간을 못 캔 값으로 쳐서 빼고, 나온 시간당 수익을 다시 넣어 값이 멈출 때까지 푼다(Dinkelbach). */
+  function planRate(items, stock, base, hours) {
+    const sum = (n, k) => items.reduce((s, x, i) => s + n[i] * x[k], 0);
+    let rate = hours ? base / hours : 0, res = null;
+    for (let turn = 0; turn < 20; turn++) {
+      const on = items.map((x, i) => i).filter((i) => items[i].gain - rate * items[i].time > 0);
+      const p = plan(on.map((i) => ({ ...items[i], gain: items[i].gain - rate * items[i].time })), stock);
+      const counts = new Array(items.length).fill(0);
+      on.forEach((i, k) => { counts[i] = p.counts[k]; });
+      const gain = sum(counts, 'gain'), craft = sum(counts, 'time'), next = hours ? (base + gain) / (hours + craft) : 0;
+      if (res && next <= res.rate + 1e-9) break;
+      res = { counts, gain, craft, rate: next, exact: p.exact };
+      if (!hours) break;
+      rate = next;
+    }
+    return res;
+  }
+
+  const api = { plan, planRate, simplex };
   if (typeof module !== 'undefined') module.exports = api; else root.PotionPlanner = api;
 })(typeof window === 'undefined' ? globalThis : window);
