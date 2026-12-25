@@ -1,6 +1,6 @@
 // 탭 전환과 채광, 던전, 무두질·사냥, 마법부여, 제작, 비교 화면. 시세와 공통 함수는 app.js의 window.App에서 가져온다.
 (() => {
-  const { house, market, regionName, $, API, M, COLORS, el, pic, thumb, put, icon, item, items, label, num, money, price, spike, saleNow, options, get, parseTable, state, store, mine, priceInput, showWay, copyWay } = window.App;
+  const { house, market, regionName, $, API, M, COLORS, el, pic, thumb, put, icon, item, items, label, num, money, price, spike, saleNow, options, get, fetchPrices, reprice, state, store, mine, priceInput, showWay, copyWay } = window.App;
   const ORE = window.ORE_DATA, F = window.FARM_DATA, T = window.TRADE_DATA, NAMES = window.ITEM_NAMES, BOOK = window.CRAFT_RECIPES;
   const G = 10000, KEEP = 1 - M.AH_CUT;
   const nameOf = (id, fallback) => NAMES[id] || fallback || `아이템 ${id}`;
@@ -166,7 +166,7 @@
     const now = recipesOf(prof);
     $(stateId).replaceChildren(...(now.recipes ? [] : now.error ? [`제작 시세를 불러오지 못했습니다. ${now.error}. `, el('button', { type: 'button', textContent: '다시 시도', onclick() { delete crafts[`${house()}/${prof}`]; draw(); } })] : ['제작 시세를 불러오는 중']));
     if (!now.recipes) { fill(table, [], ' '); return 0; }
-    const list = now.recipes.map((r) => {
+    const list = reprice(now.recipes).map((r) => {
       const [book, need] = BOOK[r.result.id] || [], cost = r.reagents.reduce((s, x) => s + x.qty * (mine()[x.id] ?? x.price ?? 0), 0);
       return { r, book, need, at: need ?? r.recipe.skillRequired ?? 0, cost, gain: r.netValue - cost };
     }).filter((x) => x.r.netValue != null && x.r.cost != null && !x.r.unpriced?.length && x.at <= skill && (!liquid || (x.r.resultListed || 0) >= 10)).sort((a, b) => b.gain - a.gain);
@@ -243,7 +243,7 @@
   async function fetchOther(side) {
     const key = `${side}.${state.region}`;
     others[key] = { busy: true };
-    try { others[key] = { at: Date.now(), ...parseTable(await get(`${API}/pricetable/forever.pvp.${key}`, 'text')) }; } catch (e) {
+    try { others[key] = { at: Date.now(), ...await fetchPrices(side, state.region) }; } catch (e) {
       others[key] = { error: e instanceof TypeError ? '인터넷 연결을 확인하세요' : e.message };
     }
     draw();

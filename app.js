@@ -149,13 +149,54 @@
     return r[type]();
   }
 
+  // 한국은 1시간마다 갱신되는 loodatools 시세를 쓴다. 두 진영이 한 파일에 들어 있어 10분 동안은 다시 받지 않는다.
+  const LIVE = 'https://loodatools.com/wow-ah/data/forever-kr.json';
+  let live = null;
+  function fetchLive() {
+    if (!live || Date.now() - live.at > 10 * 60e3) {
+      const mineNow = live = { at: Date.now(), data: get(LIVE, 'json') };
+      mineNow.data.catch(() => { if (live === mineNow) live = null; });
+    }
+    return live.data;
+  }
+
+  // 한 진영의 시세. 7일과 30일 중간값은 AHledger에만 있어 함께 받고, 지금 가격은 더 최신인 쪽을 쓴다.
+  // fresh는 지금 가격이 loodatools 것인지, missed는 받으려다 실패했는지를 뜻한다.
+  async function fetchPrices(side, region) {
+    const [base, now] = await Promise.allSettled([get(`${API}/pricetable/forever.pvp.${side}.${region}`, 'text').then(parseTable), region === 'kr' ? fetchLive() : null]);
+    const list = now.value?.factions?.[side], at = Date.parse(now.value?.meta?.updated);
+    if (list && at && !(base.value?.asOf > at)) {
+      const old = base.value?.prices || {}, prices = {};
+      for (const id of new Set([...Object.keys(old), ...Object.keys(list)])) {
+        const [low, median, quantity] = list[id] || [null, null, 0]; // [최저가, 중간값, 수량, 등록 건수, 총액]
+        prices[id] = { median, minBuyout: low, quantity, median7d: old[id]?.median7d ?? null, median30d: old[id]?.median30d ?? null };
+      }
+      return { prices, asOf: at, fresh: true };
+    }
+    if (base.status === 'rejected') throw base.reason;
+    return { ...base.value, missed: region === 'kr' && !list };
+  }
+
+  // 제작법의 재료비와 판매가를 지금 시세로 다시 계산한다. 기준은 AHledger와 같다: 등록이 10개 이상이면 최저가, 그보다 적으면 중간값.
+  // 지금 매물이 없는 재료는 AHledger가 마지막으로 본 값을 쓰고, 병은 상인에게도 살 수 있으므로 둘 중 싼 값을 쓴다.
+  function reprice(recipes) {
+    if (!state.fresh) return recipes;
+    const now = (id) => { const p = state.prices[id]; return p?.quantity ? (p.quantity >= 10 ? p.minBuyout : p.median) : null; };
+    return recipes.map((r) => {
+      const reagents = r.reagents.map((x) => ({ ...x, price: VIALS.has(x.id) && x.price ? Math.min(now(x.id) ?? x.price, x.price) : now(x.id) ?? x.price }));
+      const unpriced = reagents.filter((x) => x.price == null).map((x) => x.name), sale = now(r.result.id), made = (r.result.qtyMin + r.result.qtyMax) / 2 || 1;
+      return { ...r, reagents, unpriced, cost: unpriced.length ? null : reagents.reduce((s, x) => s + x.qty * x.price, 0),
+        resultPrice: sale, netValue: sale == null ? null : sale * made * (1 - M.AH_CUT), resultListed: state.prices[r.result.id]?.quantity ?? 0 };
+    });
+  }
+
   async function load(force) {
     const f = house(), id = ++state.loadId;
     const hit = state.cache[f];
     if (!force && hit && Date.now() - hit.at < 15 * 60e3) return apply(hit);
     status('시세를 불러오는 중');
     const [table, craft] = await Promise.allSettled([
-      get(`${API}/pricetable/${market()}`, 'text').then(parseTable), get(`${API}/crafting/${market()}?profession=Alchemy`, 'json'),
+      fetchPrices(state.faction, state.region), get(`${API}/crafting/${market()}?profession=Alchemy`, 'json'),
     ]);
     if (id !== state.loadId) return; // 그사이 진영이나 국가를 바꿨다
     if (table.status === 'rejected') {
@@ -163,9 +204,9 @@
       const why = table.reason instanceof TypeError ? '인터넷 연결을 확인하세요' : table.reason.message;
       return status(`시세를 불러오지 못했습니다. ${why}.`, true);
     }
-    const { prices, asOf } = table.value;
+    const { prices, asOf, fresh, missed } = table.value;
     const ok = craft.status === 'fulfilled';
-    const entry = { at: Date.now(), prices, asOf, recipes: ok ? craft.value.recipes : [], page: ok && craft.value.attribution?.url };
+    const entry = { at: Date.now(), prices, asOf, fresh, missed, recipes: ok ? craft.value.recipes : [], page: ok && craft.value.attribution?.url };
     if (ok) state.cache[f] = entry;
     if (await apply(entry) && !ok) status('약초 시세는 받았지만 연금술 시세를 불러오지 못했습니다. 새로고침하세요.', true);
   }
@@ -189,14 +230,15 @@
   // 화면까지 다 그렸으면 true, 그사이 다른 시세를 부르기 시작했으면 false
   async function apply(e) {
     const id = state.loadId, isCurrent = () => id === state.loadId;
-    Object.assign(state, { prices: e.prices, recipes: e.recipes, asOf: e.asOf, manual: null });
+    Object.assign(state, { prices: e.prices, asOf: e.asOf, fresh: !!e.fresh, manual: null });
+    state.recipes = reprice(e.recipes);
     await warm(isCurrent);
     if (!isCurrent()) return false;
     if (e.page && /^https:\/\/ahledger\.com\//.test(e.page)) $('ahl').href = e.page;
     if (e.asOf && Object.keys(e.prices).length) {
       const h = (Date.now() - new Date(e.asOf)) / 36e5;
-      const age = h < 1 ? '1시간 이내' : h < 48 ? `${Math.round(h)}시간 전` : `${Math.round(h / 24)}일 전`;
-      status(`경매장 스캔: ${age}` + (h > 48 ? '. 지금 가격과 다를 수 있습니다' : ''), h > 48);
+      const age = h < 1 ? `${Math.max(1, Math.round(h * 60))}분 전` : h < 48 ? `${Math.round(h)}시간 전` : `${Math.round(h / 24)}일 전`;
+      status((e.missed ? '최신 시세를 받지 못해 예전 시세를 씁니다. ' : '') + `경매장 ${e.fresh ? '시세' : '스캔'}: ${age}` + (h > 48 ? '. 지금 가격과 다를 수 있습니다' : ''), h > 48 || e.missed);
     } else status('이 경매장의 시세가 없습니다', true);
     update();
     return true;
@@ -465,7 +507,7 @@
   };
 
   // money.js(채광, 던전, 제작 탭)가 함께 쓰는 것들
-  window.App = { house, market, regionName, $, API, M, COLORS, el, pic, thumb, put, icon, item, items, label, num, money, price, spike, saleNow, options, get, parseTable, state, store, mine, priceInput, showWay, copyWay };
+  window.App = { house, market, regionName, $, API, M, COLORS, el, pic, thumb, put, icon, item, items, label, num, money, price, spike, saleNow, options, get, fetchPrices, reprice, state, store, mine, priceInput, showWay, copyWay };
 
   function pickFaction(f) {
     state.faction = f;

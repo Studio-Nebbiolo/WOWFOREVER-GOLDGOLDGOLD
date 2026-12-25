@@ -41,13 +41,14 @@ PvP 서버 경매장 시세(한국, 북미, 유럽, 중국의 얼라이언스와
 - 희귀 재료 확률(이끼 6%, 장미갓 8%, 가시덩굴 13%)은 [Booty Bay Broker](https://bootybaybroker.com/forever/gold-farms)의 시간당 집계를 환산한 추정치입니다.
 - 채광은 광맥당 광석 4개, 세 번 채굴, 희귀 광맥 10%, 토륨 중 풍부한 광맥 50%를 가정합니다.
 - 던전, 사냥, 낚시의 시간당 금액은 대부분 해외 서버 플레이어의 기록입니다. 주재료가 있는 사냥만 고른 국가의 시세로 다시 계산합니다.
-- 시세는 플레이어가 올린 스캔이라 몇 시간에서 며칠 늦을 수 있습니다.
+- 한국의 지금 시세는 loodatools에서 1시간마다 갱신됩니다. 받지 못하면 AHledger 시세로 돌아가고 화면에 알립니다. 7일·30일 중간값과 다른 나라 시세는 플레이어가 올린 스캔이라 몇 시간에서 며칠 늦을 수 있습니다.
 - 대만은 올라온 시세가 없어 국가 목록에 없습니다. 좌표와 드롭률은 모든 나라가 같다고 봅니다.
 - 하이잘 산은 공개된 좌표가 없어 순위에서 빠져 있습니다.
 
 ## 데이터 출처
 
-- 시세: [Prices from AHledger](https://ahledger.com/). 개인 용도와 무료 커뮤니티 도구는 출처 표기 조건으로 무료이고, 수익을 내는 서비스에는 [상업 라이선스](https://ahledger.com/developers)가 필요합니다.
+- 한국 지금 시세: [loodatools](https://loodatools.com/wow-ah/) (블리자드 공식 API). 방문자의 브라우저가 직접 읽고 이 저장소에는 복사해 두지 않습니다. 대량 재배포와 상업적 사용은 운영자에게 [먼저 문의](https://loodatools.com/terms/)해야 합니다.
+- 중간값, 다른 나라 시세, 제작법: [Prices from AHledger](https://ahledger.com/). 개인 용도와 무료 커뮤니티 도구는 출처 표기 조건으로 무료이고, 수익을 내는 서비스에는 [상업 라이선스](https://ahledger.com/developers)가 필요합니다.
 - 도안 얻는 방법: [MetaBot.GG](https://metabot.gg/ko_KR/wow-forever/professions/alchemy), [wow.gg](https://wow.gg/ko/professions/forever/alchemy), [Method](https://www.method.gg/wow-forever/all-alchemy-recipes-and-best-alchemy-consumables-in-wow-forever)를 대조했습니다.
 - 아이콘 이름, 시전 시간, 물약 효과: [Wowhead](https://www.wowhead.com/forever). 아이콘 그림은 Blizzard 이미지 서버에서 불러옵니다.
 - 던전과 사냥 기록: [Timesaver](https://timesaver.gg/blog/wow-forever-zul-farrak-gold-farm), [vi.ki](https://wowforever.vi.ki/gold-guide), [WoWBIS](https://wowbis.app/guides/wow-forever-gold-farming/), [Forever Stacks](https://foreverstacks.com/blog/wow-forever-dungeon-gold-farming/)
