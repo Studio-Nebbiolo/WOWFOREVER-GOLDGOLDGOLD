@@ -188,6 +188,7 @@
       .sort((a, b) => b.r.gold - a.r.gold);
     if (!state.ranking.some((x) => x.z.slug === state.zone)) { state.zone = state.ranking[0]?.z.slug || null; state.manual = null; }
     rankMix(); drawRank(); drawZone(); drawAlchemy(); drawHyjal();
+    window.App.onUpdate?.();
   }
 
   // 최적 조합. hours가 있으면 채집과 제조를 합친 시간당 수익이, 0이면 총이익이 가장 큰 조합을 고른다.
@@ -268,24 +269,25 @@
   }
 
   // 동선을 TomTom의 "/way #지도번호 x y 이름" 줄로 바꾼다. 지도 번호는 게임의 UiMapID이고 지도 그림 파일 이름과 같다.
-  const wayLines = (z, path) => {
+  const wayLines = (z, path, names = HERBS) => {
     const id = z.img.match(/(\d+)\.webp$/)[1];
-    return path.map(([x, y, h], i) => `/way #${id} ${x} ${y} ${HERBS[h].name} (${i + 1}/${path.length})`).join('\n');
+    return path.map(([x, y, h], i) => `/way #${id} ${x} ${y} ${names[h].name} (${i + 1}/${path.length})`).join('\n');
   };
-  function showWay(z, path) {
-    const text = path.length ? wayLines(z, path) : '';
-    $('copy-way').disabled = !text;
-    $('copy-way').textContent = text ? `동선 좌표 복사 (${path.length}곳)` : '동선 좌표 복사';
-    if ($('way-text').value !== text) { $('way-text').value = text; $('way-text').hidden = true; $('copy-state').textContent = ''; }
+  // pre: 채광 탭의 같은 버튼은 id 앞에 'ore-'가 붙는다
+  function showWay(z, path, names, pre = '') {
+    const text = path.length ? wayLines(z, path, names) : '', box = $(`${pre}way-text`), button = $(`${pre}copy-way`);
+    button.disabled = !text;
+    button.textContent = text ? `동선 좌표 복사 (${path.length}곳)` : '동선 좌표 복사';
+    if (box.value !== text) { box.value = text; box.hidden = true; $(`${pre}copy-state`).textContent = ''; }
   }
-  async function copyWay() {
-    const box = $('way-text'), text = box.value;
+  async function copyWay(pre = '') {
+    const box = $(`${pre}way-text`), text = box.value, say = $(`${pre}copy-state`);
     try {
       await navigator.clipboard.writeText(text);
-      if (box.value === text) $('copy-state').textContent = '복사했습니다';
+      if (box.value === text) say.textContent = '복사했습니다';
     } catch { // 브라우저가 막으면 직접 복사할 수 있게 보여준다
       box.hidden = false; box.focus(); box.select();
-      $('copy-state').textContent = '자동 복사가 막혔습니다. 아래 내용을 직접 복사하세요';
+      say.textContent = '자동 복사가 막혔습니다. 아래 내용을 직접 복사하세요';
     }
   }
 
@@ -438,6 +440,9 @@
     $('hyjal-gold').textContent = money(HYJAL.reduce((s, [id]) => s + (state.hyjal[id] || 0) * (price(id) || 0), 0) * (1 - M.AH_CUT));
   };
 
+  // money.js(채광, 던전, 제작 탭)가 함께 쓰는 것들
+  window.App = { $, API, M, COLORS, el, icon, item, items, label, num, money, price, spike, saleNow, options, get, state, store, mine, priceInput, showWay, copyWay };
+
   function pickFaction(f) {
     state.faction = f;
     for (const b of document.querySelectorAll('[data-faction]')) b.setAttribute('aria-pressed', b.dataset.faction === f);
@@ -473,7 +478,7 @@
     const kind = herb ? `약초 · 약초채집 숙련도 ${herb.skill}` : MATS[id] ? '약초를 캘 때 나오는 재료' : recipe ? `연금술 숙련도 ${skillOf(recipe)}` : '제작 재료';
     tip.replaceChildren(
       el('img', { src: img.src, alt: '', width: 40, height: 40, referrerPolicy: 'no-referrer' }),
-      el('div', {}, el('strong', { textContent: MATS[id] || kor((recipe?.result || used)?.name || '') }), el('div', { className: 'dim', textContent: kind }),
+      el('div', {}, el('strong', { textContent: MATS[id] || (recipe || used ? kor((recipe?.result || used).name) : window.ITEM_NAMES[id] || '') }), el('div', { className: 'dim', textContent: kind }),
         recipe ? el('div', { className: 'fx', textContent: effect(id) || '다른 제작에 쓰는 재료' }) : null,
         p ? el('div', { className: 'gold', textContent: `개당 ${money(p)}` }) : null));
     tip.hidden = false; tip.at = img;
@@ -497,7 +502,7 @@
 
   drawBag();
   for (const b of document.querySelectorAll('[data-sort]')) b.onclick = () => { state.sort = b.dataset.sort; store.set('sort', state.sort); rankMix(); drawRank(); $('rank').scrollTop = 0; };
-  $('copy-way').onclick = copyWay;
+  $('copy-way').onclick = () => copyWay();
   $('refresh').onclick = () => load(true);
   $('auto').onclick = () => { state.manual = null; drawZone(); };
   $('herb-only').onchange = $('liquid').onchange = () => { state.limit = FIRST; drawAlchemy(); };

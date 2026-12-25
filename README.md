@@ -1,6 +1,6 @@
-# 와우 포에버 약초 수익 계산기
+# 와우 포에버 수익 계산기
 
-한국 PvP 서버(호드/얼라이언스) 경매장 시세와 약초 생성 지점으로 지역별 시간당 채집 수익과 연금술 제작 이익을 추정합니다.
+한국 PvP 서버(얼라이언스/호드) 경매장 시세로 돈 버는 방법을 비교합니다. 약초·연금술, 채광, 솔로 던전, 무두질·사냥, 마법부여, 제작을 탭으로 나눠 보여줍니다.
 
 ## 실행
 
@@ -9,20 +9,25 @@
 ## 파일
 
 - `index.html`, `style.css`, `app.js`: 화면과 시세 불러오기
-- `model.js`: 수익 계산식과 캘 약초 고르기
+- `money.js`: 탭 전환과 채광, 던전, 무두질·사냥, 마법부여, 제작, 비교 화면
+- `model.js`: 채집 수익 계산식과 캘 약초·광석 고르기
 - `route.js`: 약초 지점을 모두 도는 짧은 동선 찾기 (`node route.test.js`로 검증)
 - `planner.js`: 캔 약초를 여러 물약에 나눠 쓰는 최적 조합 계산 (`node planner.test.js`로 검증)
 - `worldmap.js`: 확대·축소되는 전체 지도
 - `recipes.js`: 도안 얻는 방법
 - `items.js`: 아이템 아이콘 이름, 제조 시간, 물약 효과
 - `data.js`: 약초 좌표, 동시 생성 수, 한국어 아이템 이름
+- `ore.js`: 광맥 좌표와 광맥 하나당 기대 수량 (`build_ore.py`로 생성)
+- `farms.js`: 던전·사냥·낚시 기록, 줄파락 우두머리별 상점가, 쿨타임 제작. 손으로 정리한 자료이고 출처와 날짜가 적혀 있습니다.
+- `crafts.js`: 제작품과 재료의 한국어 이름, 아이콘, 도안별 숙련도 (`build_crafts.py`로 생성)
+- `bump.py`: 고친 js·css의 `?v=` 값을 `index.html`에 채우는 스크립트
 - `build_data.py`: 저장해 둔 MetaBot 약초 지도 페이지에서 `data.js`를 만드는 스크립트
 
 ## 배포
 
 `main`에 올리면 GitHub Pages가 자동으로 배포합니다. js·css는 최대 4시간 캐시되므로 두 번에 나눠 올립니다.
 
-1. 고친 파일과 함께 `index.html`에 적힌 그 파일들의 `?v=` 값을 바꿔 올리고, 배포가 끝날 때까지 기다립니다.
+1. 고친 파일과 함께 `index.html`에 적힌 그 파일들의 `?v=` 값을 바꿔(`python bump.py`) 올리고, 배포가 끝날 때까지 기다립니다.
 2. `?v=` 값만 한 번 더 바꿔 올립니다.
 
 첫 배포가 퍼지는 동안 일부 CDN 서버가 이전 파일을 새 주소로 캐시할 수 있는데, 두 번째에는 모든 서버가 새 파일을 받아 갑니다.
@@ -32,6 +37,8 @@
 - 수익은 실측이 아니라 추정치입니다. 생성 지점과 재생성 시간은 클래식 데이터라 포에버와 다를 수 있습니다.
 - 채집 1회당 평균 4개로 계산합니다(2026년 12월 17일 핫픽스 기준).
 - 희귀 재료 확률(이끼 6%, 장미갓 8%, 가시덩굴 13%)은 [Booty Bay Broker](https://bootybaybroker.com/forever/gold-farms)의 시간당 집계를 환산한 추정치입니다.
+- 채광은 광맥당 광석 4개, 세 번 채굴, 희귀 광맥 10%, 토륨 중 풍부한 광맥 50%를 가정합니다.
+- 던전, 사냥, 낚시의 시간당 금액은 대부분 해외 서버 플레이어의 기록입니다. 주재료가 있는 사냥만 한국 시세로 다시 계산합니다.
 - 시세는 플레이어가 올린 스캔이라 몇 시간에서 며칠 늦을 수 있습니다.
 - 하이잘 산은 공개된 좌표가 없어 순위에서 빠져 있습니다.
 
@@ -40,6 +47,8 @@
 - 시세: [Prices from AHledger](https://ahledger.com/). 개인 용도와 무료 커뮤니티 도구는 출처 표기 조건으로 무료이고, 수익을 내는 서비스에는 [상업 라이선스](https://ahledger.com/developers)가 필요합니다.
 - 도안 얻는 방법: [MetaBot.GG](https://metabot.gg/ko_KR/wow-forever/professions/alchemy), [wow.gg](https://wow.gg/ko/professions/forever/alchemy), [Method](https://www.method.gg/wow-forever/all-alchemy-recipes-and-best-alchemy-consumables-in-wow-forever)를 대조했습니다.
 - 아이콘 이름, 시전 시간, 물약 효과: [Wowhead](https://www.wowhead.com/forever). 아이콘 그림은 Blizzard 이미지 서버에서 불러옵니다.
-- 약초 좌표와 지도: [MetaBot.GG 약초·광석 지도](https://metabot.gg/ko_KR/wow-forever/map/farming). 재사용하려면 출처 링크를 남겨야 합니다.
+- 던전과 사냥 기록: [Timesaver](https://timesaver.gg/blog/wow-forever-zul-farrak-gold-farm), [vi.ki](https://wowforever.vi.ki/gold-guide), [WoWBIS](https://wowbis.app/guides/wow-forever-gold-farming/), [Forever Stacks](https://foreverstacks.com/blog/wow-forever-dungeon-gold-farming/)
+- 아이템 한국어 이름과 도안 숙련도: 와우 포에버 클라이언트 데이터([wago.tools](https://wago.tools/))
+- 약초·광맥 좌표와 지도: [MetaBot.GG 약초·광석 지도](https://metabot.gg/ko_KR/wow-forever/map/farming). 재사용하려면 출처 링크를 남겨야 합니다.
 
 Blizzard Entertainment와 무관한 개인 도구입니다. World of Warcraft 관련 상표와 자료의 권리는 Blizzard Entertainment에 있습니다.

@@ -22,8 +22,11 @@
     { id: 249274, rate: 0.13, herbs: ['arthas-tears', 'sungrass', 'blindweed', 'ghost-mushroom', 'gromsblood', 'golden-sansam', 'dreamfoil', 'mountain-silversage', 'plaguebloom', 'icecap'] },
   ];
   const rareOf = (slug) => RARE.find((x) => x.herbs.includes(slug));
+  // 한 자리에서 나오는 개수. 광맥은 자료(ore.js)에 적힌 값을 쓴다.
+  const perNode = (slug, herb) => herb.per ?? (slug === 'black-lotus' ? 1 : PER_NODE);
   // 채집 1회에 함께 나오는 재료 [id, 기대 수량]
-  const extras = (slug, rare) => {
+  const extras = (slug, rare, herb) => {
+    if (herb?.extra) return herb.extra;
     const x = rare && rareOf(slug);
     return [...(EXTRAS[slug] || []), ...(x ? [[x.id, x.rate]] : [])];
   };
@@ -56,9 +59,9 @@
   // 채집 1회의 경매장 수령액(코퍼, 수수료 5% 제외 후)
   function nodeValue(slug, herb, price, rare) {
     const own = price(herb.id) || 0;
-    let v = own * (slug === 'black-lotus' ? 1 : PER_NODE);
+    let v = own * perNode(slug, herb);
     if (herb.bonusLotus) v += BONUS_LOTUS * (price(LOTUS_ID) || 0);
-    for (const [id, q] of extras(slug, rare)) v += q * (price(id) || 0);
+    for (const [id, q] of extras(slug, rare, herb)) v += q * (price(id) || 0);
     return v * (1 - AH_CUT);
   }
 
@@ -83,7 +86,7 @@
       const perHour = ((zone.herbs[h].up * 3600) / (HERBS[h].respawn + T / 2)) * keep;
       const income = perHour * nodeValue(h, HERBS[h], price, opt.rare);
       gold += income; nodes += perHour;
-      return { slug: h, nodes: perHour, qty: perHour * (h === 'black-lotus' ? 1 : PER_NODE), income };
+      return { slug: h, nodes: perHour, qty: perHour * perNode(h, HERBS[h]), income };
     }).sort((a, b) => b.income - a.income);
     return { gold, nodes, lap: T, metres, rows, path };
   }

@@ -3,24 +3,34 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>약초 수익 계산기 - 와우 포에버 한국 PvP</title>
-<link rel="stylesheet" href="style.css?v=15afe5ca">
+<title>와우 포에버 수익 계산기 - 한국 PvP 서버</title>
+<link rel="stylesheet" href="style.css?v=e487ae34">
 </head>
 <body>
 <header class="top">
   <div>
-    <h1>약초 수익 계산기</h1>
-    <p class="sub">와우 포에버 한국 PvP 서버</p>
+    <h1>와우 포에버 수익 계산기</h1>
+    <p class="sub">한국 PvP 서버 경매장 시세 기준</p>
   </div>
   <div class="seg" role="group" aria-label="진영">
-    <button type="button" data-faction="horde">호드</button>
     <button type="button" data-faction="alliance">얼라이언스</button>
+    <button type="button" data-faction="horde">호드</button>
   </div>
   <div class="status">
     <span id="status" role="status">시세를 불러오는 중</span>
     <button type="button" id="refresh">새로고침</button>
   </div>
 </header>
+
+<nav class="tabs" role="tablist" aria-label="돈 버는 방법">
+  <button type="button" role="tab" id="t-all" data-tab="all" aria-controls="p-all">한눈에 비교</button>
+  <button type="button" role="tab" id="t-herb" data-tab="herb" aria-controls="p-herb">약초·연금술</button>
+  <button type="button" role="tab" id="t-ore" data-tab="ore" aria-controls="p-ore">채광</button>
+  <button type="button" role="tab" id="t-dungeon" data-tab="dungeon" aria-controls="p-dungeon">던전</button>
+  <button type="button" role="tab" id="t-hunt" data-tab="hunt" aria-controls="p-hunt">무두질·사냥</button>
+  <button type="button" role="tab" id="t-enchant" data-tab="enchant" aria-controls="p-enchant">마법부여</button>
+  <button type="button" role="tab" id="t-craft" data-tab="craft" aria-controls="p-craft">제작</button>
+</nav>
 
 <section class="settings" aria-label="계산 조건">
   <label>약초채집 숙련도 <input id="skill" type="number" min="1" max="315" value="300"></label>
@@ -51,6 +61,7 @@
   </div>
 </section>
 
+<div id="p-herb" role="tabpanel" aria-labelledby="t-herb">
 <main>
   <section class="rank" aria-labelledby="rank-h">
     <h2 id="rank-h">지역별 예상 수익 <small>시간당, 수수료 제외 후</small></h2>
@@ -159,14 +170,182 @@
   </ul>
   <p class="credit">시세: <a id="ahl" href="https://ahledger.com/">Prices from AHledger</a>. 약초 좌표: <a href="https://metabot.gg/ko_KR/wow-forever/map/farming">MetaBot.GG 약초·광석 지도</a>. 도안: <a href="https://metabot.gg/ko_KR/wow-forever/professions/alchemy">MetaBot.GG 연금술</a>, <a href="https://wow.gg/ko/professions/forever/alchemy">wow.gg</a>, <a href="https://www.method.gg/wow-forever/all-alchemy-recipes-and-best-alchemy-consumables-in-wow-forever">Method</a>. 아이콘 이름, 시전 시간, 물약 효과: <a href="https://www.wowhead.com/forever">Wowhead</a>. Blizzard Entertainment와 무관한 개인용 도구입니다.</p>
 </section>
+</div>
+
+<div id="p-all" role="tabpanel" aria-labelledby="t-all" hidden>
+<section class="block" aria-labelledby="all-h">
+  <h2 id="all-h">시간당 얼마나 버나</h2>
+  <p class="note">'한국 시세'는 지금 경매장 값으로 계산한 추정치이고, '해외 기록'은 해외 서버 플레이어가 올린 금액입니다. 서버 시세, 직업, 장비에 따라 크게 달라지니 순위보다 범위를 보세요.</p>
+  <div class="scroll"><table id="all" class="cards">
+    <thead><tr><th>방법</th><th class="n">시간당</th><th>필요한 것</th><th>근거</th><th></th></tr></thead>
+    <tbody></tbody>
+  </table></div>
+</section>
+<section class="block" aria-labelledby="cd-h">
+  <h2 id="cd-h">기다렸다 한 번씩 만드는 것</h2>
+  <p class="note">재사용 대기시간이 있어 시간당으로 비교할 수 없습니다. 재료를 지금 최저가로 사서 만들어 팔 때 남는 돈이고, 부캐릭터를 늘리면 그만큼 더 벌립니다. 1주일은 쉬지 않고 만들었을 때입니다.</p>
+  <div class="scroll"><table id="cd" class="cards">
+    <thead><tr><th>제작</th><th class="n">1회 이익</th><th class="n">1주일</th><th class="n">대기시간</th><th class="n">등록 수</th></tr></thead>
+    <tbody></tbody>
+  </table></div>
+</section>
+<section class="block" aria-labelledby="prof-h">
+  <h2 id="prof-h">전문기술별 요약</h2>
+  <dl id="prof" class="prof"></dl>
+</section>
+<section class="block" aria-labelledby="lv-h">
+  <h2 id="lv-h">60레벨이 되기 전</h2>
+  <p class="note">해외 기록입니다. 60레벨에는 주간 던전 퀘스트로도 1주일에 평균 25~31골드를 받습니다.</p>
+  <dl id="levels" class="prof"></dl>
+</section>
+</div>
+
+<div id="p-ore" role="tabpanel" aria-labelledby="t-ore" hidden>
+<div class="split">
+  <section class="rank" aria-labelledby="ore-rank-h">
+    <h2 id="ore-rank-h">지역별 예상 수익 <small>시간당, 수수료 제외 후</small></h2>
+    <label class="ore-skill">채광 숙련도 <input id="ore-skill" type="number" min="1" max="315" value="300"></label>
+    <ol id="ore-rank"></ol>
+  </section>
+  <section class="detail" aria-labelledby="ore-h">
+    <div class="zone-head"><h2 id="ore-h">채광 동선을 계산하는 중</h2><p id="ore-gold" class="gold-big"></p></div>
+    <dl id="ore-facts" class="facts"></dl>
+    <div class="map-wrap">
+      <div class="map" id="ore-map"></div>
+      <div class="map-tools" role="group" aria-label="지도 조작">
+        <button type="button" id="ore-in" aria-label="확대">+</button>
+        <button type="button" id="ore-out" aria-label="축소">−</button>
+        <button type="button" id="ore-all">전체 지도</button>
+        <button type="button" id="ore-zone">선택 지역</button>
+      </div>
+    </div>
+    <p class="credit" id="ore-credit"></p>
+    <div class="copy">
+      <button type="button" id="ore-copy-way">동선 좌표 복사</button>
+      <span id="ore-copy-state" role="status"></span>
+    </div>
+    <textarea id="ore-way-text" rows="5" readonly hidden aria-label="채광 동선 좌표"></textarea>
+    <div class="scroll"><table id="ores" class="cards">
+      <thead><tr><th>광맥</th><th class="n">동시에 뜨는 곳</th><th class="n">광석 개당 시세</th><th class="n">시간당 광석</th><th class="n">시간당 수익</th></tr></thead>
+      <tbody></tbody>
+    </table></div>
+    <h3 class="sub-h">함께 나오는 것</h3>
+    <p id="ore-extra" class="note"></p>
+  </section>
+</div>
+<section class="block method">
+  <h2>계산 방법과 한계</h2>
+  <ul>
+    <li>약초와 같은 방식으로 동선을 짜고, 위쪽 설정(이동 속도, 경쟁, 우회, 채집당 시간)을 그대로 씁니다. 광맥은 여러 번 캐야 하므로 채집당 시간에 8초를 더합니다.</li>
+    <li>광맥 하나에서 광석 4개(3~5개)가 나오고 세 번 캔다고 봅니다. 재생성 시간 27분 30초와 보석, 돌의 확률은 MetaBot의 클래식 데이터입니다. 포에버에서는 사람이 많으면 더 빨리 나온다고 알려져 있습니다.</li>
+    <li>신비한 수정은 풍부한 토륨 광맥에서만 채굴 1회당 2.9% 확률로 나옵니다. 토륨 광맥의 절반을 풍부한 광맥으로 가정했습니다. 풍부한 광맥은 숙련도 275가 필요해, 숙련도가 모자라면 토륨 광맥을 절반만 셉니다.</li>
+    <li>은, 금, 진은 광맥은 다른 광맥 자리에 10% 확률로 대신 나온다고 가정했습니다. 검은무쇠 광맥은 비율을 알 수 없어 뺐으므로 불타는 평원과 이글거리는 협곡은 실제로 더 벌 수 있습니다.</li>
+    <li>해외 기록은 불타는 평원 약 51골드(11/21), 여명의 설원 약 70골드(12/8, 정예 몬스터 포함)입니다. <a href="https://wowforever.vi.ki/mining-gold-guide">vi.ki 채광</a></li>
+  </ul>
+  <p class="credit">광맥 좌표와 확률: <a href="https://metabot.gg/ko_KR/wow-forever/map/farming">MetaBot.GG 약초·광석 지도</a></p>
+</section>
+</div>
+
+<div id="p-dungeon" role="tabpanel" aria-labelledby="t-dungeon" hidden>
+<section class="block" aria-labelledby="zf-h">
+  <h2 id="zf-h">줄파락 솔로, 우두머리만 잡기</h2>
+  <p class="note">우두머리가 주는 파란 아이템을 상점에 파는 금액입니다. 상점가는 어느 서버나 같아서 한국에서도 그대로 통합니다. 일반 몬스터 전리품과 희귀 몬스터는 뺐습니다.</p>
+  <div class="zf-top">
+    <label>한 시간에 도는 횟수 <select id="zf-runs"><option>1</option><option>2</option><option>3</option><option>4</option><option selected>5</option></select></label>
+    <p>시간당 <strong id="zf-gold" class="gold-big"></strong> <span id="zf-run" class="dim"></span></p>
+  </div>
+  <div id="zf-boss" class="zf-boss" role="group" aria-label="잡을 우두머리"></div>
+  <div class="scroll"><table id="zf-routes" class="cards">
+    <thead><tr><th>경로</th><th class="n">한 판</th><th class="n">시간당 5판(12분)</th><th class="n">4판(15분)</th><th class="n">3판(20분)</th></tr></thead>
+    <tbody></tbody>
+  </table></div>
+  <ul class="tips">
+    <li>같은 던전은 한 시간에 다섯 번까지만 들어갈 수 있어, 12분보다 빨리 돌아도 더 벌지 못합니다.</li>
+    <li>빠른 경로 다섯 판은 열 번 중 아홉 번이 48~65골드이고, 운이 최고로 좋아도 91골드입니다. 우두머리 아이템만으로 시간당 100골드는 나오지 않습니다.</li>
+    <li>플레이어 기록은 대체로 50~70골드입니다. 85~105골드 기록은 12월 초중순에 마력 추출까지 했을 때입니다.</li>
+    <li>가즈릴라를 부르려면 줄파락의 나무망치가 필요합니다. 한 번 만들면 계속 쓰고, 한 판에 약 1골드 50실버를 더 법니다.</li>
+    <li>벽을 타고 피라미드 우두머리를 먼저 깨우는 지름길은 블리자드가 허용하는지 밝힌 적이 없습니다. 걱정되면 피라미드를 빼고 도세요.</li>
+  </ul>
+  <h3 class="sub-h">상점에 팔까, 마력 추출할까</h3>
+  <p id="zf-shard" class="note"></p>
+  <div class="scroll"><table id="zf-items" class="cards">
+    <thead><tr><th>아이템</th><th>우두머리</th><th class="n">상점가</th><th class="n">마력 추출</th><th>유리한 쪽</th></tr></thead>
+    <tbody></tbody>
+  </table></div>
+  <p class="credit">드롭률과 상점가: <a href="https://timesaver.gg/blog/wow-forever-zul-farrak-gold-farm">Timesaver 줄파락 분석</a>(12/25, Wowhead 처치 기록 우두머리당 6,784~14,087회)</p>
+</section>
+<section class="block" aria-labelledby="dg-h">
+  <h2 id="dg-h">다른 솔로 던전</h2>
+  <p class="note">해외 서버 60레벨 플레이어의 시간당 기록입니다. 12월 1일부터 50레벨 이상 던전 몬스터의 피해가 10% 늘었습니다.</p>
+  <div class="scroll"><table id="dungeons" class="cards">
+    <thead><tr><th>던전</th><th class="n">시간당</th><th>직업</th><th>근거</th></tr></thead>
+    <tbody></tbody>
+  </table></div>
+  <p class="note">구체자의 정원과 크롤도크 보루에서 마법사가 몰아 잡던 방식은 12월 22일까지 모두 막혔습니다.</p>
+</section>
+</div>
+
+<div id="p-hunt" role="tabpanel" aria-labelledby="t-hunt" hidden>
+<section class="block" aria-labelledby="skin-h">
+  <h2 id="skin-h">무두질</h2>
+  <p class="note">'한국 시세로'는 해외에서 잰 사냥 속도와 드롭률에 지금 한국 시세를 넣은 추정치입니다. 주재료가 아닌 수입은 해외 값 그대로입니다.</p>
+  <div class="scroll"><table id="skin" class="cards"><thead><tr><th>사냥감</th><th class="n">한국 시세로</th><th class="n">해외 기록</th><th>필요한 것</th><th>주재료와 근거</th></tr></thead><tbody></tbody></table></div>
+</section>
+<section class="block" aria-labelledby="mob-h">
+  <h2 id="mob-h">야외 사냥</h2>
+  <p class="note">12월 1일부터 야외 몬스터의 피해가 20% 늘어, 그 전 기록은 지금보다 높을 수 있습니다.</p>
+  <div class="scroll"><table id="mob" class="cards"><thead><tr><th>사냥감</th><th class="n">한국 시세로</th><th class="n">해외 기록</th><th>필요한 것</th><th>주재료와 근거</th></tr></thead><tbody></tbody></table></div>
+</section>
+<section class="block" aria-labelledby="fish-h">
+  <h2 id="fish-h">낚시</h2>
+  <div class="scroll"><table id="fish" class="cards"><thead><tr><th>장소</th><th class="n">한국 시세로</th><th class="n">해외 기록</th><th>필요한 것</th><th>주재료와 근거</th></tr></thead><tbody></tbody></table></div>
+</section>
+</div>
+
+<div id="p-enchant" role="tabpanel" aria-labelledby="t-enchant" hidden>
+<section class="block" aria-labelledby="em-h">
+  <h2 id="em-h">마법부여 재료 시세</h2>
+  <p class="note">마법부여로 시간당 얼마를 버는지 잰 기록은 찾지 못했습니다. 장비에 거는 마법부여는 경매장에 올릴 수 없어서, 돈은 주로 필요 없는 장비를 마력 추출해 재료를 팔아 법니다.</p>
+  <div class="scroll"><table id="mats" class="cards"><thead><tr><th>재료</th><th class="n">지금 최저가</th><th class="n">7일 중간값</th><th class="n">30일 중간값</th><th class="n">등록 수</th></tr></thead><tbody></tbody></table></div>
+  <p id="enchant-tip" class="note"></p>
+</section>
+<section class="block" aria-labelledby="enchant-h">
+  <h2 id="enchant-h">만들어 파는 것</h2>
+  <div class="mix-opts"><label class="check"><input id="enchant-liquid" type="checkbox" checked> 등록 10개 이상만</label></div>
+  <p id="enchant-state" class="note" role="status"></p>
+  <div class="scroll"><table id="enchant" class="cards"><thead><tr><th>제작품</th><th>재료</th><th class="n">재료비</th><th class="n">판매 수령액</th><th class="n">이익</th><th class="n">이익률</th><th class="n">등록 수</th></tr></thead><tbody></tbody></table></div>
+</section>
+</div>
+
+<div id="p-craft" role="tabpanel" aria-labelledby="t-craft" hidden>
+<section class="block" aria-labelledby="craft-h">
+  <h2 id="craft-h">만들어 파는 전문기술</h2>
+  <p class="note">재료를 모두 사서 한 번 만들어 팔 때 남는 돈입니다. 제작은 시간이 아니라 팔리는 양이 수입을 정하고, 한국 서버의 하루 판매량은 공개된 자료가 없어 시간당으로 바꾸지 않았습니다. 등록 수가 적은 물건은 호가만 높고 안 팔릴 수 있습니다.</p>
+  <div class="mix-opts">
+    <label>전문기술 <select id="craft-prof"></select></label>
+    <label>숙련도 <input id="craft-skill" type="number" min="1" max="315" value="300"></label>
+    <label class="check"><input id="craft-liquid" type="checkbox" checked> 등록 10개 이상만</label>
+  </div>
+  <p id="craft-state" class="note" role="status"></p>
+  <div class="scroll"><table id="craft" class="cards"><thead><tr><th>제작품</th><th>재료</th><th class="n">재료비</th><th class="n">판매 수령액</th><th class="n">이익</th><th class="n">이익률</th><th class="n">등록 수</th></tr></thead><tbody></tbody></table></div>
+  <button type="button" id="craft-more" class="more">더 보기</button>
+  <p class="note">숙련도에 '약'이 붙은 것은 시세 서비스가 준 값으로, 실제보다 25~40 낮은 경우가 많습니다. 도안 가격은 경매장 최저가입니다. 이름을 누르면 Wowhead 한국어 페이지에서 얻는 곳을 볼 수 있습니다.</p>
+</section>
+</div>
+
+<footer class="credit">시세: <a href="https://ahledger.com/">Prices from AHledger</a>. 아이템 이름과 아이콘: 와우 포에버 클라이언트(<a href="https://wago.tools/">wago.tools</a>). Blizzard Entertainment와 무관한 개인용 도구입니다.</footer>
 
 <script src="data.js?v=c9815270b"></script>
 <script src="route.js?v=b8d03352b"></script>
-<script src="model.js?v=f16a8fa1b"></script>
+<script src="model.js?v=47d77362"></script>
 <script src="worldmap.js?v=edc4fe47b"></script>
 <script src="items.js?v=b956ee97b"></script>
+<script src="crafts.js?v=18e60d6b"></script>
+<script src="ore.js?v=0e386b0b"></script>
+<script src="farms.js?v=e54229f3"></script>
 <script src="recipes.js?v=8ccb360ab"></script>
 <script src="planner.js?v=752a1598b"></script>
-<script src="app.js?v=01d85cdb"></script>
+<script src="app.js?v=bc325ffe"></script>
+<script src="money.js?v=fd826fe0"></script>
 </body>
 </html>
