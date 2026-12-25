@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hahmlet:wght@600;800&display=swap">
-<link rel="stylesheet" href="style.css?v=0cdd0118b">
+<link rel="stylesheet" href="style.css?v=d54b081a">
 </head>
 <body>
 <div class="hero" aria-hidden="true"></div>
@@ -30,7 +30,8 @@
 
 <nav class="tabs" role="tablist" aria-label="돈 버는 방법">
   <button type="button" role="tab" id="t-all" data-tab="all" data-pic="inv_misc_coin_02" aria-controls="p-all">한눈에 비교</button>
-  <button type="button" role="tab" id="t-herb" data-tab="herb" data-pic="trade_herbalism" aria-controls="p-herb">약초·연금술</button>
+  <button type="button" role="tab" id="t-herb" data-tab="herb" data-pic="trade_herbalism" aria-controls="p-herb">약초채집</button>
+  <button type="button" role="tab" id="t-alch" data-tab="alch" data-pic="trade_alchemy" aria-controls="p-alch">연금술</button>
   <button type="button" role="tab" id="t-ore" data-tab="ore" data-pic="inv_pick_02" aria-controls="p-ore">채광</button>
   <button type="button" role="tab" id="t-dungeon" data-tab="dungeon" data-pic="inv_misc_key_13" aria-controls="p-dungeon">던전</button>
   <button type="button" role="tab" id="t-hunt" data-tab="hunt" data-pic="inv_misc_pelt_wolf_01" aria-controls="p-hunt">무두질·사냥</button>
@@ -115,7 +116,7 @@
 
 <section class="block" aria-labelledby="mix-title">
   <h2 id="mix-title" data-pic="trade_alchemy">캔 약초의 최적 조합</h2>
-  <p class="note">약초를 그냥 파는 것보다 이득일 때만 물약에 나눠 씁니다. 못 만드는 물약은 '빼기'를 누르면 나머지로 다시 계산합니다.</p>
+  <p class="note">약초를 그냥 파는 것보다 이득일 때만 물약에 나눠 씁니다. 못 만드는 물약은 '빼기'를 누르면 나머지로 다시 계산합니다. 재료를 모두 사서 만들 때의 이익은 <a href="#/alch">연금술 탭</a>에 있습니다.</p>
   <p class="note">물약 이름 아래에 효과와 도안 얻는 방법이 나오고, 이름을 누르면 Wowhead 한국어 페이지가 열립니다. 상인의 호의는 '잘못 놓인 보급품' 상자를 채워 같은 교역 야영지에 납품하면 받고, 평판도 함께 오릅니다. '클래식 자료' 표시는 포에버에서 아직 확인되지 않은 정보입니다.</p>
   <div class="mix-opts">
     <label>계산할 약초
@@ -145,22 +146,6 @@
   <p>시간당 <strong id="hyjal-gold" class="gold">0골드</strong></p>
 </section>
 
-<section class="block" aria-labelledby="alch-h">
-  <div class="herb-head">
-    <h2 id="alch-h" data-pic="inv_potion_54">연금술 제작 수익</h2>
-    <div class="filters">
-      <label class="check"><input id="herb-only" type="checkbox" checked> 약초가 들어가는 것만</label>
-      <label class="check"><input id="liquid" type="checkbox" checked> 등록 10개 이상만</label>
-    </div>
-  </div>
-  <p class="note">가장 최근 스캔 가격으로 재료를 전부 샀을 때 1회 제작 이익입니다. 이익이 0보다 크면 약초를 그냥 파는 것보다 만들어 파는 쪽이 낫습니다. 등록 수가 적은 물건은 호가만 높고 안 팔릴 수 있습니다.</p>
-  <div class="scroll"><table id="alch">
-    <thead><tr><th>제작품</th><th>재료</th><th class="n">재료비</th><th class="n">판매 수령액</th><th class="n">이익</th><th class="n">이익률</th><th class="n">등록 수</th></tr></thead>
-    <tbody></tbody>
-  </table></div>
-  <button type="button" id="more">더 보기</button>
-</section>
-
 <section class="block method">
   <h2>계산 방법과 한계</h2>
   <ul>
@@ -177,6 +162,55 @@
     <li>한 번에 많이 올리면 가격이 떨어집니다. 등록 보증금과 유찰도 계산에 없습니다.</li>
   </ul>
   <p class="credit">한국 지금 시세: <a href="https://loodatools.com/wow-ah/">loodatools</a>(블리자드 공식 API, 1시간마다 갱신). 7일·30일 중간값, 다른 나라 시세, 제작법: <a id="ahl" href="https://ahledger.com/">Prices from AHledger</a>. 약초 좌표: <a href="https://metabot.gg/ko_KR/wow-forever/map/farming">MetaBot.GG 약초·광석 지도</a>. 도안: <a href="https://metabot.gg/ko_KR/wow-forever/professions/alchemy">MetaBot.GG 연금술</a>, <a href="https://wow.gg/ko/professions/forever/alchemy">wow.gg</a>, <a href="https://www.method.gg/wow-forever/all-alchemy-recipes-and-best-alchemy-consumables-in-wow-forever">Method</a>. 아이콘 이름, 시전 시간, 물약 효과: <a href="https://www.wowhead.com/forever">Wowhead</a>. Blizzard Entertainment와 무관한 개인용 도구입니다.</p>
+</section>
+</div>
+
+<div id="p-alch" role="tabpanel" aria-labelledby="t-alch" hidden>
+<section class="block" aria-labelledby="alch-h">
+  <h2 id="alch-h" data-pic="inv_potion_54">재료를 사서 만들어 팔기</h2>
+  <p class="note">경매장에서 재료를 모두 사서 물약과 영약을 만들어 되팔 때 남는 돈입니다. 추천 제작량은 재료와 완성품 매물의 일정 비율까지만 잡습니다. 그보다 많이 사고팔면 가격이 움직입니다.</p>
+  <div class="mix-opts">
+    <label>연금술 숙련도 <input id="alch-skill2" type="number" min="1" max="315" value="300"></label>
+    <label>쓸 골드 <span><input id="alch-budget" type="number" min="0" step="10" placeholder="제한 없음"> 골드</span></label>
+    <label>제작 한도 <span>매물의 <input id="alch-share" type="number" min="1" max="100" value="10"> %</span></label>
+    <label>사고 올리는 시간 <span>제작품마다 <input id="alch-setup" type="number" min="0" max="60" step="1" value="5"> 분</span></label>
+  </div>
+  <div class="filters">
+    <label class="check"><input id="gain-only" type="checkbox" checked> 이익 나는 것만</label>
+    <label class="check"><input id="liquid" type="checkbox" checked> 등록 10개 이상만</label>
+    <label class="check"><input id="herb-only" type="checkbox"> 약초가 들어가는 것만</label>
+  </div>
+  <div id="hour" class="hour" hidden>
+    <h3>한 시간 동안 만든다면</h3>
+    <dl id="hour-sum" class="facts"></dl>
+    <ol id="hour-list"></ol>
+    <p class="note">시장에 풀 수 있는 만큼만 만드는 계획이라 매시간 되풀이할 수는 없습니다. 만든 것이 모두 팔렸을 때의 금액입니다.</p>
+  </div>
+  <div class="seg sort alch-sort" role="group" aria-label="정렬 기준">
+    <button type="button" data-alch-sort="hourly">시간당 이익 큰 순</button>
+    <button type="button" data-alch-sort="total">예상 이익 큰 순</button>
+    <button type="button" data-alch-sort="rate">이익률 높은 순</button>
+    <button type="button" data-alch-sort="gain">1회 이익 큰 순</button>
+  </div>
+  <ol id="alch-top" class="picks"></ol>
+  <div class="scroll"><table id="alch">
+    <thead><tr><th>제작품</th><th>재료(1회)</th><th class="n">재료비</th><th class="n">판매 수령액</th><th class="n">1회 이익</th><th class="n">추천 제작량</th><th class="n">예상 이익</th><th class="n">시간당 이익</th><th class="n">등록 수</th></tr></thead>
+    <tbody></tbody>
+  </table></div>
+  <button type="button" id="more" class="more">더 보기</button>
+</section>
+<section class="block method">
+  <h2>계산 방법과 한계</h2>
+  <ul>
+    <li>재료비는 지금 경매장에서 사는 값이고, 판매 수령액은 7일 중간값과 지금 최저가 중 낮은 값에서 수수료 5%를 뺀 금액입니다. 잠깐 급등한 물약이 위로 올라오는 것을 막기 위해서입니다. 7일 중간값 대신 다른 기준을 쓰려면 약초채집 탭의 '판매가 기준'을 바꾸세요.</li>
+    <li>예상 이익은 추천 제작량을 모두 팔았을 때의 금액입니다. 며칠이 걸릴지는 알 수 없습니다. 한국은 하루 판매량 자료가 없고, 자료가 있는 나라는 하루에 팔리는 양까지만 만듭니다.</li>
+    <li>시간당 이익은 예상 이익을 '사고 올리는 시간 + 제조 시간'으로 나눈 값입니다. 제조 시간은 물약 3~5초, 영약과 변환 25초이고, 사고 올리는 시간 5분은 어림값이라 직접 고칠 수 있습니다. 팔릴 때까지 기다리는 시간은 넣지 않았습니다. 추천 제작량을 한 시간보다 빨리 끝내면 그 뒤로는 같은 속도로 벌지 못합니다.</li>
+    <li>'한 시간 동안 만든다면'은 시간당 이익이 큰 제작품부터 차례로 채운 계획입니다. 같은 재료와 골드를 나눠 쓰는 것까지 반영합니다.</li>
+    <li>제작품마다 따로 계산합니다. 같은 재료를 쓰는 것을 여러 개 만들면 재료를 나눠 써야 하므로 이익을 그대로 더하면 안 됩니다. 쓸 골드도 하나에 모두 쓴다고 봅니다.</li>
+    <li>약병과 자색 염료는 상인이 무제한으로 파는 값과 경매장 최저가 중 싼 쪽으로 계산합니다. 재료 아이콘에 마우스를 올리거나 누르면 파는 상인, 경매장 시세, 직접 만드는 법이 나옵니다.</li>
+    <li>재료비는 가장 싼 매물 기준이라 많이 살수록 실제 비용이 올라갑니다. 처음에는 추천 제작량보다 적게 만들어 팔리는지 확인하세요.</li>
+    <li>변환은 대기시간이 있어 한 번만 만드는 것으로 계산합니다. 등록 보증금과 유찰, 도안 값은 뺐습니다. 도안이 필요하면 이름 아래에 얻는 방법과 본전까지 만들 횟수가 나옵니다.</li>
+  </ul>
 </section>
 </div>
 
@@ -414,9 +448,10 @@
 <script src="ore.js?v=0e386b0bb"></script>
 <script src="farms.js?v=0927911eb"></script>
 <script src="trade.js?v=b3f77783b"></script>
+<script src="mats.js?v=2c872759"></script>
 <script src="recipes.js?v=8ccb360ab"></script>
 <script src="planner.js?v=752a1598b"></script>
-<script src="app.js?v=62f4224eb"></script>
-<script src="money.js?v=79e21395b"></script>
+<script src="app.js?v=3f8f68f6"></script>
+<script src="money.js?v=4aab5068"></script>
 </body>
 </html>

@@ -55,12 +55,17 @@ main, .split { display: grid; grid-template-columns: minmax(290px, 380px) minmax
 .it { display: inline-block; }
 .ic { cursor: help; }
 #tip {
-  position: fixed; z-index: 20; display: flex; gap: 10px; max-width: min(320px, calc(100vw - 16px)); padding: 10px 12px; pointer-events: none;
+  position: fixed; z-index: 20; display: flex; gap: 10px; max-width: min(380px, calc(100vw - 16px)); padding: 10px 12px; pointer-events: none;
   background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 20px rgb(0 0 0 / .28); font-size: 13px; line-height: 1.5;
 }
 #tip[hidden] { display: none; }
 #tip img { border-radius: 6px; flex: none; }
 #tip strong { font-size: 14px; }
+.src { display: grid; grid-template-columns: 44px 1fr; gap: 6px; margin-top: 5px; } .src b { color: var(--dim); font-weight: 600; }
+.src small { color: var(--dim); font-size: 12px; } .src small.up { color: var(--up); }
+.src-h { margin-top: 6px; color: var(--dim); } .src-m { display: flex; justify-content: space-between; gap: 18px; }
+.mat { display: inline-block; margin-right: 6px; }
+.way { margin-left: 4px; padding: 0 5px; border: 1px solid var(--line); border-radius: 4px; color: var(--gold); font-size: 12px; white-space: nowrap; } .way.make { color: var(--dim); }
 a.it { color: inherit; font-weight: 600; text-decoration: none; }
 a.it:hover, a.it:focus-visible { text-decoration: underline; }
 .fx { font-weight: 400; font-size: 13px; line-height: 1.5; color: var(--up); margin-top: 2px; }
@@ -156,7 +161,7 @@ th, td { padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align:
 .method ul { margin: 10px 0; padding-left: 20px; max-width: 78ch; }
 .method li { margin-bottom: 6px; }
 
-.tabs { display: grid; grid-template-columns: repeat(8, 1fr); gap: 8px; overflow-x: auto; margin-bottom: 24px; scrollbar-width: none; }
+.tabs { display: grid; grid-template-columns: repeat(9, 1fr); gap: 8px; overflow-x: auto; margin-bottom: 24px; scrollbar-width: none; }
 .tabs button { display: grid; justify-items: center; gap: 8px; padding: 14px 6px 12px; border-radius: 10px; background: color-mix(in srgb, var(--panel) 80%, transparent); color: var(--dim); font-size: 14px; white-space: nowrap; }
 .tabs button::before { content: ""; width: 44px; height: 44px; border-radius: 8px; border: 1px solid #000; background: var(--raise) var(--pic) center / 108%; filter: saturate(.55) brightness(.8); transition: filter .15s; }
 .tabs button:hover { color: var(--ink); }
@@ -191,6 +196,7 @@ footer.credit { margin-top: 24px; }
 .hero { position: absolute; inset: 0 0 auto; height: 460px; z-index: -1; background: center 30% / cover no-repeat url(img/hero-alliance.webp); -webkit-mask-image: linear-gradient(#000 35%, transparent); mask-image: linear-gradient(#000 35%, transparent); opacity: .8; }
 [data-side=horde] .hero { background-image: url(img/hero-horde.webp); }
 [data-tab=herb] .hero { background-image: url(img/hero-herb.webp); }
+[data-tab=alch] .hero { background-image: url(img/hero-alch.webp); }
 [data-tab=ore] .hero { background-image: url(img/hero-ore.webp); }
 [data-tab=dungeon] .hero { background-image: url(img/hero-dungeon.webp); }
 [data-tab=hunt] .hero { background-image: url(img/hero-hunt.webp); }
@@ -202,6 +208,23 @@ footer.credit { margin-top: 24px; }
 #status { padding: 4px 11px; border-radius: 8px; background: color-mix(in srgb, var(--panel) 82%, transparent); }
 .seg button[aria-pressed=true] { font-weight: 700; text-shadow: none; }
 .top .seg button[aria-pressed=true] { background: var(--accent); }
+
+/* 연금술 */
+.aux { color: var(--dim); font-size: 13px; font-weight: 400; white-space: nowrap; }
+#alch-budget { width: 108px; }
+#hour-list .up { white-space: nowrap; }
+.alch-sort { margin: 14px 0; max-width: 680px; flex-wrap: wrap; }
+.hour { margin: 16px 0 4px; padding: 16px 18px; border: 1px solid var(--gold); border-radius: 10px; background: var(--raise); }
+.hour h3 { margin: 0 0 8px; font: 600 18px/1.4 var(--title); }
+.hour .gold { font-size: 20px; }
+#hour-list { display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 10px 0; padding: 0; list-style: none; }
+.picks { list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 14px; margin: 0 0 18px; padding: 0; }
+.picks:empty { display: none; }
+.picks li { position: relative; display: flex; gap: 14px; align-items: center; padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--raise); }
+.picks li > div { min-width: 0; } .picks .aux { white-space: normal; }
+.picks strong { font: 600 17px/1.35 var(--title); }
+.picks .ic { width: 56px; height: 56px; margin: 0; border-radius: 9px; flex: none; }
+.picks .medal { position: absolute; left: 7px; top: 7px; min-width: 24px; height: 24px; display: grid; place-items: center; border-radius: 50%; background: var(--gold); color: #241600; font-size: 13px; font-weight: 800; }
 
 /* 동전: 글자는 숨기되 남겨 두어 복사와 화면 낭독이 된다 */
 .coin { font-size: 0; }
@@ -325,13 +348,11 @@ tbody tr:hover { background: color-mix(in srgb, var(--raise) 55%, transparent); 
   #mix td:nth-child(6) { grid-column: 6 / -1; order: 5; align-self: end; text-align: right; }
   #mix td button { min-height: 40px; }
 
-  /* 연금술: 제작품, 이익 | 이익률 | 등록 수, 재료비 | 판매 수령액, 재료 */
-  #alch td:nth-child(5) { grid-column: 1 / 5; }
-  #alch td:nth-child(6) { grid-column: 5 / 7; }
-  #alch td:nth-child(7) { grid-column: 7 / -1; }
-  #alch td:nth-child(3) { grid-column: 1 / 5; order: 1; }
-  #alch td:nth-child(4) { grid-column: 5 / -1; order: 1; }
-  #alch td:nth-child(2) { order: 2; }
+  /* 연금술: 제작품, 예상 이익 | 추천 제작량, 1회 이익 | 재료비, 판매 수령액 | 등록 수, 재료 */
+  #alch td:nth-child(n+3) { grid-column: span 4; }
+  #alch td:nth-child(8) { order: 1; } #alch td:nth-child(7) { order: 2; } #alch td:nth-child(6) { order: 3; } #alch td:nth-child(5) { order: 4; }
+  #alch td:nth-child(3) { order: 5; } #alch td:nth-child(4) { order: 6; } #alch td:nth-child(9) { order: 7; }
+  #alch td:nth-child(2), #alch td[colspan] { grid-column: 1 / -1; order: 8; }
   .scroll + .note { margin-top: 10px; }
   #more, #copy-way, #ore-copy-way, .more { width: 100%; min-height: 44px; }
 
@@ -342,13 +363,13 @@ tbody tr:hover { background: color-mix(in srgb, var(--raise) 55%, transparent); 
   #all td:last-child { align-self: end; text-align: right; }
   .cards .price { width: 68px; }
   .cards button, .prof button { min-height: 40px; }
-  .map-tools button, .prof.grid button, .rank .seg button, #auto, #enchant-tip button { min-height: 40px; min-width: 44px; }
+  .map-tools button, .prof.grid button, .rank .seg button, .alch-sort button, #auto, #enchant-tip button { min-height: 40px; min-width: 44px; }
   .tabs { display: flex; margin-inline: -4px; padding-inline: 4px; } .tabs button { flex: none; min-width: 84px; padding: 10px 8px 9px; font-size: 13px; }
   .tabs button::before { width: 38px; height: 38px; }
   .top { min-height: 150px; }
   .banner { width: calc(100% + 28px); height: 140px; margin: -16px -14px 14px; }
   .podium { grid-template-columns: 1fr; gap: 10px; } .podium button { height: 150px; } .podium .medal { left: auto; right: 12px; }
-  td:first-child:has(> .it > .ic), .cards td:first-child:has(> .it > .ic) { padding-left: 48px; height: auto; min-height: 38px; }
+  td:first-child:has(> .it > .ic), .cards td:first-child:has(> .it > .ic), #mix td:first-child:has(> .it > .ic), #alch td:first-child:has(> .it > .ic) { padding-left: 48px; height: auto; min-height: 38px; }
   td:first-child > .it > .ic { left: 0; top: 0; }
   .bar { min-width: 0; }
   .zone-head h2 { flex: 1 0 auto; } .gold-big { font-size: 22px; }

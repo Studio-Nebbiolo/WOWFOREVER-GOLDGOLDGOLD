@@ -1,6 +1,6 @@
 // 탭 전환과 채광, 던전, 무두질·사냥, 마법부여, 제작, 비교 화면. 시세와 공통 함수는 app.js의 window.App에서 가져온다.
 (() => {
-  const { house, market, regionName, $, API, M, COLORS, el, pic, thumb, put, icon, item, items, label, num, money, price, spike, saleNow, options, get, fetchPrices, reprice, state, store, mine, priceInput, showWay, copyWay } = window.App;
+  const { house, market, regionName, $, API, M, COLORS, el, pic, thumb, put, icon, item, items, label, num, money, price, spike, saleNow, options, get, fetchPrices, reprice, state, store, mine, priceInput, showWay, copyWay, alchPlans, hourPlan, kor } = window.App;
   const ORE = window.ORE_DATA, F = window.FARM_DATA, T = window.TRADE_DATA, NAMES = window.ITEM_NAMES, BOOK = window.CRAFT_RECIPES;
   const G = 10000, KEEP = 1 - M.AH_CUT;
   const nameOf = (id, fallback) => NAMES[id] || fallback || `아이템 ${id}`;
@@ -25,15 +25,19 @@
   for (const e of document.querySelectorAll('[data-pic]')) e.style.setProperty('--pic', `url("https://render.worldofwarcraft.com/us/icons/56/${e.dataset.pic}.jpg")`);
 
   /* ---------- 탭 ---------- */
-  const TABS = [...document.querySelectorAll('[data-tab]')].map((b) => b.dataset.tab);
+  // 배경 그림을 고르려고 <html>에도 data-tab을 붙이므로 탭 단추만 고른다
+  const BUTTONS = [...document.querySelectorAll('.tabs [data-tab]')], TABS = BUTTONS.map((b) => b.dataset.tab);
   let tab = null;
   function show(name, push) {
     tab = TABS.includes(name) ? name : 'all';
-    for (const b of document.querySelectorAll('[data-tab]')) {
+    for (const b of BUTTONS) {
       const on = b.dataset.tab === tab;
       b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1;
       $(`p-${b.dataset.tab}`).hidden = !on;
-      if (on) b.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      if (on) { // 좁은 화면에서 탭 줄만 옆으로 민다. 페이지는 움직이지 않는다
+        const bar = b.parentElement, left = b.offsetLeft - bar.offsetLeft;
+        if (left < bar.scrollLeft) bar.scrollLeft = left - 8; else if (left + b.offsetWidth > bar.scrollLeft + bar.clientWidth) bar.scrollLeft = left + b.offsetWidth - bar.clientWidth + 8;
+      }
     }
     document.querySelector('.settings').hidden = tab !== 'herb' && tab !== 'ore';
     document.documentElement.dataset.tab = tab;
@@ -42,7 +46,7 @@
     if (push && fromHash() !== tab) history.pushState(null, '', `#/${tab}`);
     draw();
   }
-  for (const b of document.querySelectorAll('[data-tab]')) b.onclick = () => show(b.dataset.tab, true);
+  for (const b of BUTTONS) b.onclick = () => show(b.dataset.tab, true);
   document.querySelector('.tabs').addEventListener('keydown', (e) => {
     const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!step) return;
     e.preventDefault(); show(TABS[(TABS.indexOf(tab) + step + TABS.length) % TABS.length], true); $(`t-${tab}`).focus();
@@ -303,7 +307,7 @@
     const skins = F.farms.filter((x) => x.kind === 'skin').map((x) => korean(x)).filter(Boolean), fish = F.farms.find((x) => x.kind === 'fish');
     const about = (x, f) => (x ? `시간당 약 ${gold(f(x) / G)}(${x.z.name}).` : '시세를 기다리는 중입니다.');
     $('prof').replaceChildren(...[
-      ['약초채집', about(herb, (x) => x.r.gold), 'herb'], ['연금술', `캔 약초를 물약으로 만들면 ${about(potion, (x) => x.mix?.total || 0)} ${week('연금술')}`, 'herb'],
+      ['약초채집', about(herb, (x) => x.r.gold), 'herb'], ['연금술', `캔 약초를 물약으로 만들면 ${about(potion, (x) => x.mix?.total || 0)} ${week('연금술')}`, 'alch'],
       ['채광', `${about(top, (x) => x.r.gold)} 신비한 수정이 나오느냐에 따라 크게 달라집니다.`, 'ore'],
       ['무두질', skins.length ? `${regionName()} 시세로 시간당 약 ${Math.round(Math.min(...skins))}~${gold(Math.max(...skins))}입니다. 해외 최고 기록은 63골드입니다.` : '해외 기록은 시간당 40~63골드입니다.', 'hunt'],
       ['낚시', `해외 기록은 시간당 ${span(fish)}입니다.`, 'hunt'],
@@ -315,16 +319,18 @@
       if (prof) b.onclick = () => { $('craft-prof').value = prof; craftLimit = STEP; open(); };
       return el('div', {}, pic(art), el('dt', { textContent: n }), el('dd', { textContent: text.trim() }), b);
     }));
+    const brew = hourPlan(alchPlans().filter((p) => p.r.resultListed >= 10));
     const w = writRows().filter((x) => x.avg > 0);
     $('once').replaceChildren(...[
       ['inv_scroll_11', '장인의 계약서', w.length ? `지금 이득인 ${w.length}종을 모두 하면 약 ${gold(w.reduce((s, x) => s + x.avg, 0) / G)}로 추정합니다. 캐릭터마다 한 번뿐입니다.` : '시세를 기다리는 중입니다.'],
       ['inv_misc_bag_10', '주간 던전 퀘스트', '1주일에 한 번, 평균 20~31골드로 추정합니다.'],
+      ['trade_alchemy', '재료 사서 연금술', brew.steps.length ? `첫 한 시간에 약 ${gold(brew.gain / G)}, 재료비는 약 ${gold(brew.cost / G)}입니다. 다 팔렸을 때 기준이고 매시간 되풀이할 수는 없습니다.` : '시세를 기다리는 중입니다.', 'alch'],
       ['inv_misc_coin_01', '상인 물건 되팔기', '팔릴 때마다 몇 골드씩 남습니다. 하루에 팔리는 양이 적습니다.'],
-    ].map(([art, n, text]) => { const b = go('trade', '보기'); b.ariaLabel = `${n} 보기`; return el('div', {}, pic(art), el('dt', { textContent: n }), el('dd', { textContent: text }), b); }));
+    ].map(([art, n, text, to = 'trade']) => { const b = go(to, '보기'); b.ariaLabel = `${n} 보기`; return el('div', {}, pic(art), el('dt', { textContent: n }), el('dd', { textContent: text }), b); }));
     $('levels').replaceChildren(...F.levels.map(([lv, what, g], i) => el('div', {}, pic(['inv_misc_head_murloc_01', 'ability_hunter_pet_wolf', 'ability_hunter_pet_turtle', 'spell_nature_earthbind'][i]), el('dt', { textContent: `${lv}레벨` }), el('dd', {}, `${what} `, el('span', { className: 'gold', textContent: `시간당 ${g}골드` })))));
   }
 
-  const DRAW = { all: drawAll, herb() {}, ore: drawOre, dungeon() { drawZf(); drawDungeons(); }, hunt: drawHunt, enchant: drawEnchant, craft: drawCraft, trade() { drawWrits(); drawFlips(); drawFavor(); drawCross(); } };
+  const DRAW = { all: drawAll, herb() {}, alch() {}, ore: drawOre, dungeon() { drawZf(); drawDungeons(); }, hunt: drawHunt, enchant: drawEnchant, craft: drawCraft, trade() { drawWrits(); drawFlips(); drawFavor(); drawCross(); } };
   const draw = () => DRAW[tab]?.();
   $('ore-copy-way').onclick = () => copyWay('ore-');
   $('ore-skill').value = store.get('ore-skill', 300);
