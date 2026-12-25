@@ -36,8 +36,14 @@
     const name = window.HERB_ICONS[id];
     return name ? el('img', { className: 'ic', src: `https://render.worldofwarcraft.com/us/icons/56/${name}.jpg`, alt: '', width: 20, height: 20, loading: 'lazy', referrerPolicy: 'no-referrer', onerror() { this.remove(); } }) : null;
   };
-  const item = (id, text) => el('span', { className: 'it' }, icon(id), text);
-  const items = (list) => list.flatMap(([id, text], i) => (i ? [', ', item(id, text)] : [item(id, text)]));
+  const effect = (id) => window.HERB_EFFECTS[id];
+  const item = (id, text) => el('span', { className: 'it', title: effect(id) || '' }, icon(id), text);
+  // 표의 제작품 칸: 이름(Wowhead 한국어 페이지로 연결)과 효과
+  const product = (id, name) => [
+    el('a', { className: 'it', href: `https://www.wowhead.com/forever/ko/item=${id}`, target: '_blank', rel: 'noopener' }, icon(id), name),
+    el('div', { className: 'fx', textContent: effect(id) || '제작 재료' }),
+  ];
+  const items = (list) => list.flatMap(([id, text], i) => (i < list.length - 1 ? [item(id, `${text},`), ' '] : [item(id, text)]));
   const num = (id, lo, hi, dflt) => {
     const v = parseFloat($(id).value);
     return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : dflt;
@@ -311,7 +317,7 @@
       el('div', {}, el('dt', { textContent: k }), el('dd', { className: 'gold', textContent: v }))));
 
     $('mix').tBodies[0].replaceChildren(...(picks.length ? picks.map((p) => el('tr', {},
-      el('td', {}, item(p.r.result.id, kor(p.r.result.name)), howTo(p.r, p.gain)),
+      el('td', {}, ...product(p.r.result.id, kor(p.r.result.name)), howTo(p.r, p.gain)),
       el('td', { className: 'n', textContent: `${p.n * p.made}개` }),
       el('td', {}, ...items(Object.entries(p.use).map(([id, q]) => [id, `${MATS[id] || id} ${q * p.n}`]))),
       el('td', { className: 'n up', textContent: `+${money(p.n * p.gain)}` }),
@@ -345,7 +351,7 @@
       .map((r) => ({ r, ...margin(r) })).sort((a, b) => b.gain - a.gain);
     const tb = $('alch').tBodies[0];
     tb.replaceChildren(...list.slice(0, state.limit).map(({ r, cost, gain }) => el('tr', {},
-      el('td', {}, item(r.result.id, kor(r.result.name)), howTo(r, gain)),
+      el('td', {}, ...product(r.result.id, kor(r.result.name)), howTo(r, gain)),
       el('td', {}, ...items(r.reagents.map((x) => [x.id, `${kor(x.name)} ${x.qty}`]))),
       el('td', { className: 'n', textContent: money(cost) }), el('td', { className: 'n', textContent: money(r.netValue) }),
       el('td', { className: 'n ' + (gain > 0 ? 'up' : 'down'), textContent: money(gain) }),

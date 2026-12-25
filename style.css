@@ -46,6 +46,9 @@ label.check { display: flex; align-items: center; gap: 7px; min-height: 34px; fo
 main { display: grid; grid-template-columns: minmax(290px, 380px) minmax(0, 1fr); gap: 24px; align-items: start; }
 .ic { width: 20px; height: 20px; border-radius: 4px; vertical-align: -5px; margin-right: 5px; }
 .it { display: inline-block; }
+a.it { color: inherit; font-weight: 600; text-decoration: none; }
+a.it:hover, a.it:focus-visible { text-decoration: underline; }
+.fx { font-weight: 400; font-size: 13px; line-height: 1.5; color: var(--accent); margin-top: 2px; }
 .rank .hb { line-height: 1.75; }
 .rank .hb .ic { width: 17px; height: 17px; vertical-align: -4px; margin-right: 4px; }
 .sort { margin-top: 10px; }

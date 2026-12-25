@@ -13,7 +13,7 @@
 - `planner.js`: 캔 약초를 여러 물약에 나눠 쓰는 최적 조합 계산 (`node planner.test.js`로 검증)
 - `worldmap.js`: 확대·축소되는 전체 지도
 - `recipes.js`: 도안 얻는 방법
-- `items.js`: 아이템 아이콘 이름과 제조 시간
+- `items.js`: 아이템 아이콘 이름, 제조 시간, 물약 효과
 - `data.js`: 약초 좌표, 동시 생성 수, 한국어 아이템 이름
 - `build_data.py`: 저장해 둔 MetaBot 약초 지도 페이지에서 `data.js`를 만드는 스크립트
 
@@ -33,7 +33,7 @@
 
 - 시세: [Prices from AHledger](https://ahledger.com/). 개인 용도와 무료 커뮤니티 도구는 출처 표기 조건으로 무료이고, 수익을 내는 서비스에는 [상업 라이선스](https://ahledger.com/developers)가 필요합니다.
 - 도안 얻는 방법: [MetaBot.GG](https://metabot.gg/ko_KR/wow-forever/professions/alchemy), [wow.gg](https://wow.gg/ko/professions/forever/alchemy), [Method](https://www.method.gg/wow-forever/all-alchemy-recipes-and-best-alchemy-consumables-in-wow-forever)를 대조했습니다.
-- 아이콘 이름과 시전 시간: [Wowhead](https://www.wowhead.com/forever). 아이콘 그림은 Blizzard 이미지 서버에서 불러옵니다.
+- 아이콘 이름, 시전 시간, 물약 효과: [Wowhead](https://www.wowhead.com/forever). 아이콘 그림은 Blizzard 이미지 서버에서 불러옵니다.
 - 약초 좌표와 지도: [MetaBot.GG 약초·광석 지도](https://metabot.gg/ko_KR/wow-forever/map/farming). 재사용하려면 출처 링크를 남겨야 합니다.
 
 Blizzard Entertainment와 무관한 개인 도구입니다. World of Warcraft 관련 상표와 자료의 권리는 Blizzard Entertainment에 있습니다.
