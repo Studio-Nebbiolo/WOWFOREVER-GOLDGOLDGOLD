@@ -4,7 +4,7 @@
 
 ## 실행
 
-`index.html`을 브라우저로 엽니다. 설치나 빌드는 필요 없고, 시세를 받으려면 인터넷 연결이 필요합니다.
+<https://nebbiolo.studio/WOWFOREVER-GOLDGOLDGOLD/>에서 바로 쓰거나, 내려받아 `index.html`을 브라우저로 엽니다. 설치나 빌드는 필요 없고, 시세를 받으려면 인터넷 연결이 필요합니다.
 
 ## 파일
 
