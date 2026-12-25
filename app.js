@@ -73,8 +73,15 @@
   const item = (id, text) => el('span', { className: 'it' }, icon(id), text);
   // 표의 제작품 칸: 이름(Wowhead 한국어 페이지로 연결)과 효과
   const REAGENTS = new Set(Object.values(window.MADE).flatMap((rows) => rows.flatMap((r) => r[2].map((x) => x[0])))); // 다른 제작에 쓰이는 것
+  // 1개당 값. 지금 최저가를 크게, 7일 중간값을 옆에 적는다. 계산에 쓰는 판매가 기준과 상관없이 늘 같은 값이다.
+  const unitPrice = (id) => {
+    const p = state.prices[id];
+    return el('div', { className: 'px' }, '1개당 ', p?.quantity && p.minBuyout ? el('span', { className: 'gold', textContent: money(p.minBuyout) }) : '지금 매물 없음',
+      p?.median7d ? el('span', { className: 'dim' }, '평소 ', el('span', { textContent: money(p.median7d) })) : null);
+  };
   const product = (id, name) => [
     el('a', { className: 'it', href: `https://www.wowhead.com/forever/ko/item=${id}`, target: '_blank', rel: 'noopener' }, icon(id), name),
+    unitPrice(id),
     effect(id) || REAGENTS.has(id) ? el('div', { className: 'fx', textContent: effect(id) || '제작 재료' }) : null,
   ];
   const items = (list) => list.flatMap(([id, text], i) => (i < list.length - 1 ? [item(id, `${text},`), ' '] : [item(id, text)]));
@@ -297,7 +304,7 @@
   function drawGoal(z, sim, stock, mode, skip) {
     const all = M.haul(sim.rows, 1000, HERBS, rareRate()); // 다른 약초에서 덤으로 나오는 검은 연꽃까지 센다
     const herbs = sim.rows.map((x) => ({ id: HERBS[x.slug].id, qty: all[HERBS[x.slug].id] / 1000 })).filter((x) => x.qty >= 0.05);
-    const at = (f) => withBasis(mode === 'now' ? 'minBuyout' : null, () => {
+    const at = (f) => withBasis(mode === 'now' ? 'minBuyout' : 'median7d', () => {
       for (const s of skip) planSkip.add(s);
       try { return bestMix(M.haul(sim.rows.map((x) => ({ ...x, qty: x.qty * f, nodes: x.nodes * f })), 1, HERBS, rareRate()), sim.gold * f, 1).rate; } finally { planSkip.clear(); }
     });
@@ -322,13 +329,13 @@
     out.textContent = `${min}분 목표는 ${few(need)}개이고, 지금은 목표의 ${Math.round(f * 100)}%입니다. 이 속도면 1시간에 ${name} 약 ${few(n * 60 / min)}개, 만들어 팔면 시간당 약 ${money(goal.at(f))}입니다. ${f > 1.05 ? '추정치보다 많이 캐고 있습니다.' : f >= 0.95 ? '추정치만큼 벌고 있습니다.' : '목표보다 적습니다. 경쟁자가 많다면 다른 지역과 비교해 보세요.'}`;
   }
   /* 지역 전략: 한 시간 캔 약초로 무엇을 사서 만들고 얼마에 팔지 순서대로 적는다.
-     now면 물약이 지금 최저가에 팔린다고 보고, 아니면 위에서 고른 판매가 기준(기본은 7일 중간값)을 쓴다. */
+     now면 물약이 지금 최저가에 팔린다고 보고, 아니면 7일 중간값을 쓴다. 위에서 고른 판매가 기준과는 상관없다. */
   function drawPlan(z, set, r) {
     const mode = store.get('plan-basis', 'week'), box = $('plan');
     box.hidden = !r || !set.size;
     if (box.hidden) return;
     for (const b of document.querySelectorAll('[data-plan]')) b.setAttribute('aria-pressed', b.dataset.plan === mode);
-    withBasis(mode === 'now' ? 'minBuyout' : null, () => {
+    withBasis(mode === 'now' ? 'minBuyout' : 'median7d', () => {
       const opt = options(), keep = 1 - M.AH_CUT, sim = M.simulate(z, set, HERBS, price, opt, r.path), stock = M.haul(sim.rows, 1, HERBS, rareRate());
       // 더 버는 금액의 5%도 안 되는 물약은 빼고 다시 짠다. 몇 개 만들자고 도안까지 구할 까닭이 없다.
       let res = bestMix(stock, sim.gold, 1), small = false;
@@ -362,10 +369,10 @@
           const shopHere = vendor(id) && e.each >= vendor(id), by = shopHere && window.HERB_MATS[id].by?.[state.faction];
           return row(id, `${e.name} ${e.qty.toLocaleString()}개`, dim(shopHere ? `상인에게 개당 ${money(e.each)}${by ? ` · ${by}` : ''}` : `경매장에서 개당 ${money(e.each)}쯤 · 매물 ${(state.prices[id]?.quantity || 0).toLocaleString()}개`), gold(money(e.cost)));
         }) : [el('p', { textContent: '살 것이 없습니다.' })])) : null,
-        picks.length ? li('만들기', ...picks.map((p) => el('div', { className: 'plan-item' }, row(p.r.result.id, `${kor(p.r.result.name)} ${(p.n * p.made).toLocaleString()}개`, dim(`한 번에 ${p.r.reagents.map((x) => `${kor(x.name)} ${x.qty}`).join(', ')}`)), howTo(p.r, p.total / p.n))), el('p', { textContent: `제조에 모두 ${clock(res.craft)} 걸립니다.` })) : null,
+        picks.length ? li('만들기', ...picks.map((p) => el('div', { className: 'plan-item' }, row(p.r.result.id, `${kor(p.r.result.name)} ${(p.n * p.made).toLocaleString()}개`, dim(`한 번에 ${p.r.reagents.map((x) => `${kor(x.name)} ${x.qty}`).join(', ')}`)), unitPrice(p.r.result.id), howTo(p.r, p.total / p.n))), el('p', { textContent: `제조에 모두 ${clock(res.craft)} 걸립니다.` })) : null,
         li('팔기', ...picks.map((p) => {
           const id = p.r.result.id, at = saleNow(id), floor = at - p.total / p.n / (p.made * keep), hot = mode === 'now' && spike(id);
-          return el('div', { className: 'plan-item' }, row(id, `${kor(p.r.result.name)} ${(p.n * p.made).toLocaleString()}개`, gold(`개당 ${money(at)}`), dim(`지금 경매장에 ${p.listed.toLocaleString()}개`), hot ? el('span', { className: 'spike', textContent: '급등', title: hot }) : null),
+          return el('div', { className: 'plan-item' }, row(id, `${kor(p.r.result.name)} ${(p.n * p.made).toLocaleString()}개`, gold(`개당 ${money(at)}`), dim(`지금 경매장에 ${p.listed.toLocaleString()}개`), hot ? el('span', { className: 'spike', textContent: '급등', title: hot }) : null), unitPrice(id),
             el('div', { className: 'how', textContent: `개당 ${money(floor)}보다 싸지면 만들지 말고 약초로 파세요.${hot ? ' 지금은 평소보다 비싸므로 몇 개만 올려 팔리는지 먼저 보세요.' : ''}` }));
         }), ...spare.map(([id, n]) => row(id, `${picks.length ? '남은 ' : ''}${MATS[id]} ${count(n)}`, gold(`개당 ${money(price(id))}`)))),
       ].filter(Boolean));
@@ -374,7 +381,7 @@
   }
   const potionIncome = (r) => {
     const m = bestMix(M.haul(r.rows, 1, HERBS, rareRate()), r.gold, 1);
-    return { total: m.rate, made: m.picks.map((x) => [x.r.result.id, kor(x.r.result.name)]) };
+    return { total: m.rate, made: m.picks.map((x) => [x.r.result.id, `${kor(x.r.result.name)}(개당 ${money(state.prices[x.r.result.id]?.minBuyout ?? x.r.resultPrice)})`]) };
   };
   const byPotion = () => state.sort === 'potion';
   function rankMix() {
@@ -636,7 +643,7 @@
   function drawSolo() {
     const by = store.get('solo-sort', 'week');
     for (const b of document.querySelectorAll('[data-solo-sort]')) b.setAttribute('aria-pressed', b.dataset.soloSort === by);
-    soloList = soloPlans().sort((a, b) => b[by].make - a[by].make);
+    soloList = withBasis('median7d', soloPlans).sort((a, b) => b[by].make - a[by].make);
     const cell = (v) => el('td', { className: 'n gold' }, money(v.make), el('div', { className: `how ${v.make > v.sell ? 'up' : 'down'}`, textContent: `${v.make > v.sell ? '+' : '-'}${money(Math.abs(v.make - v.sell))}` }));
     $('solo').tBodies[0].replaceChildren(...(soloList.length ? soloList.slice(0, soloLimit).map((p) => {
       const id = p.r.result.id, hot = spike(id);
@@ -864,7 +871,7 @@
       el('img', { src: img.src, alt: '', width: 40, height: 40, referrerPolicy: 'no-referrer' }),
       el('div', {}, el('strong', { textContent: nameOf(id) }), el('div', { className: 'dim', textContent: kind }),
         (recipe || learn) && effect(id) ? el('div', { className: 'fx', textContent: effect(id) }) : null,
-        p && !vendor(id) ? el('div', { className: 'gold', textContent: `개당 ${money(p)}` }) : null,
+        p && !vendor(id) ? (state.prices[id]?.minBuyout && mine()[id] == null ? unitPrice(id) : el('div', { className: 'gold', textContent: `개당 ${money(p)}` })) : null,
         // 만들 수 있는 것은 들어가는 재료를, 재료로 쓰는 것은 구하는 곳도 보여준다
         ...box, ...(byId[id] || MATS[id] || window.HERB_MATS[id] || used || FISH.has(id) || (recipe && !effect(id)) ? sources(id) : []),
         learn ? el('div', { className: 'src' }, el('b', { textContent: learn.aid && !learn.sold ? '배우기' : '도안' }), el('span', {}, learn.text, learn.sold ? el('small', { className: learn.ah ? 'up' : '', textContent: learn.ah ? ` · 경매장 ${money(learn.ah)}` : ' · 경매장 매물 없음' }) : null)) : null));

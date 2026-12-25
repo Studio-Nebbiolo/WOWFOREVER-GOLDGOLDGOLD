@@ -414,3 +414,6 @@ tbody tr:hover { background: color-mix(in srgb, var(--raise) 55%, transparent); 
   .goal tbody { display: table-row-group; } .goal tbody tr { display: table-row; }
   .goal th, .goal td { padding: 8px 3px; font-size: 12.5px; } .goal td, .goal .it { white-space: normal; } .goal .ic { width: 26px; height: 26px; margin-right: 6px; } #goal-tiers :is(th, td) { padding-inline: 1px; font-size: 12px; } #goal-tiers td.gold { padding-left: 6px; } .goal th { white-space: normal; } .goal td.n { white-space: nowrap; }
 }
+.px { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; margin-top: 2px; font-size: 14px; font-weight: 400; }
+.px .gold, .plan li .px .gold { font-size: 15px; font-weight: 700; } .px .dim { font-size: 13px; }
+.plan-item > .px { margin-left: 28px; }
