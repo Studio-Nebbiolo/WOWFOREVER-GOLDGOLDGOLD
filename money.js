@@ -1,7 +1,7 @@
 // 탭 전환과 채광, 던전, 무두질·사냥, 마법부여, 제작, 비교 화면. 시세와 공통 함수는 app.js의 window.App에서 가져온다.
 (() => {
-  const { house, market, regionName, $, API, M, COLORS, el, icon, item, items, label, num, money, price, spike, saleNow, options, get, state, store, mine, priceInput, showWay, copyWay } = window.App;
-  const ORE = window.ORE_DATA, F = window.FARM_DATA, NAMES = window.ITEM_NAMES, BOOK = window.CRAFT_RECIPES;
+  const { house, market, regionName, $, API, M, COLORS, el, icon, item, items, label, num, money, price, spike, saleNow, options, get, parseTable, state, store, mine, priceInput, showWay, copyWay } = window.App;
+  const ORE = window.ORE_DATA, F = window.FARM_DATA, T = window.TRADE_DATA, NAMES = window.ITEM_NAMES, BOOK = window.CRAFT_RECIPES;
   const G = 10000, KEEP = 1 - M.AH_CUT;
   const nameOf = (id, fallback) => NAMES[id] || fallback || `아이템 ${id}`;
   const gold = (g) => `${Math.round(g)}골드`;
@@ -188,6 +188,76 @@
     craftRows('Enchanting', 'enchant', 'enchant-state', $('enchant-liquid').checked, 40, 400);
   }
 
+  /* ---------- 거래·퀘스트 ---------- */
+  const NEUTRAL = 0.85, MIN_LISTED = 20; // 중립 경매장은 수수료가 15%다
+  const ask = (id) => mine()[id] ?? state.prices[id]?.minBuyout ?? null;
+  const listed = (id) => String(state.prices[id]?.quantity ?? 0);
+  // 계약서와 낼 물건을 모두 지금 최저가로 살 때. 둘 중 하나라도 매물이 없으면 뺀다.
+  const writRows = () => T.writs.map(([id, tier, need, qty]) => {
+    const a = ask(id), b = ask(need);
+    if (a == null || b == null) return null;
+    const cost = a + b * qty, [, , avg, max] = T.tiers[tier];
+    return { id, tier, need, qty, a, b: b * qty, avg: avg - cost, max: max - cost };
+  }).filter(Boolean).sort((x, y) => y.avg - x.avg);
+  let writLimit = 10;
+  const signed = (v) => td(`n ${v > 0 ? 'up' : 'down'}`, money(v));
+  function drawWrits() {
+    const all = writRows(), tier = $('writ-tier').value, win = all.filter((x) => x.avg > 0), sum = (k) => all.reduce((s, x) => s + Math.max(0, x[k]), 0) / G;
+    $('writ-sum').textContent = all.length ? `지금 살 수 있는 계약서 ${all.length}종 중 ${win.length}종이 평균 보상으로도 남습니다. 모두 하면 평균 약 ${gold(sum('avg'))}, 보상이 늘 상한으로 나오면 ${gold(sum('max'))}입니다.` : '';
+    const rows = all.filter((x) => (tier === '' || x.tier === +tier) && x.max > 0);
+    fill('writs', rows.slice(0, writLimit).map((x) => el('tr', {},
+      td('', item(x.need, `${nameOf(x.need)}${x.qty > 1 ? ` ${x.qty}개` : ''}`), note(`${T.tiers[x.tier][0]} · ${T.tiers[x.tier][1]}레벨부터`)),
+      td('n', money(x.a)), td('n', money(x.b)), signed(x.avg), signed(x.max), td('n', `${listed(x.id)} / ${listed(x.need)}`))), Object.keys(state.prices).length ? '남는 계약서가 없습니다.' : '시세를 기다리는 중입니다.');
+    $('writ-more').hidden = rows.length <= writLimit;
+  }
+  function drawFlips() {
+    const horde = state.faction === 'horde';
+    const rows = T.flips.filter((f) => horde || !f[5]).map((f) => ({ f, sale: saleNow(f[0]) })).filter((x) => x.sale != null).map((x) => ({ ...x, gain: x.sale * KEEP - x.f[1] })).filter((x) => x.gain > 0).sort((a, b) => b.gain - a.gain);
+    fill('flips', rows.map(({ f: [id, cost, npc, where, stock, , cond], sale, gain }) => el('tr', {},
+      td('', item(id, nameOf(id)), note(cond)), td('', where, note(`${npc} · ${stock ? `한 번에 ${stock}개만 팝니다` : '수량 제한 없음'}`)),
+      td('n', money(cost)), td('n', money(sale * KEEP)), signed(gain), td('n', listed(id)))), Object.keys(state.prices).length ? '지금 남는 물건이 없습니다.' : '시세를 기다리는 중입니다.');
+  }
+  function drawFavor() {
+    // 한 묶음을 채울 만큼 매물이 있는 재료 중 가장 싼 것으로 채운다
+    const cost = T.crates.map(([id, favor, bundles]) => {
+      const box = ask(id), best = bundles.map(([m, n]) => ({ m, n, c: (state.prices[m]?.quantity || 0) >= n ? ask(m) * n : Infinity })).sort((a, b) => a.c - b.c)[0];
+      return { id, favor, box, ...best, per: box == null ? Infinity : (box + best.c) / favor };
+    }).filter((x) => x.per < Infinity).sort((a, b) => a.per - b.per);
+    fill('crates', cost.slice(0, 5).map((x) => el('tr', {}, td('', item(x.id, nameOf(x.id))), td('mat', ...items([[x.m, `${nameOf(x.m)} ${x.n}`]])), td('n', money(x.box + x.c)), td('n', String(x.favor)), td('n gold', money(x.per)), td('n', listed(x.id)))), '시세를 기다리는 중입니다.');
+    if (!cost.length) { fill('favors', [], '시세를 기다리는 중입니다.'); return; }
+    const rows = T.favors.map(([id, n]) => ({ id, n, sale: saleNow(id) })).filter((x) => x.sale != null && state.prices[x.id].quantity).map((x) => ({ ...x, gain: x.sale * KEEP - x.n * cost[0].per })).sort((a, b) => b.gain - a.gain);
+    fill('favors', rows.map((x) => el('tr', {}, td('', item(x.id, nameOf(x.id))), td('n', String(x.n)), td('n', money(x.n * cost[0].per)), td('n', money(x.sale * KEEP)), signed(x.gain), td('n', listed(x.id)))),
+      `${regionName()} 이 진영에는 지금 올라온 설계도가 없어 얼마에 팔릴지 알 수 없습니다. 호의 45짜리 하나를 얻는 데 약 ${money(45 * cost[0].per)}가 듭니다.`);
+  }
+  const others = {}; // 상대 진영 시세 { at, prices } 또는 { error }
+  async function fetchOther(side) {
+    const key = `${side}.${state.region}`;
+    others[key] = { busy: true };
+    try { others[key] = { at: Date.now(), ...parseTable(await get(`${API}/pricetable/forever.pvp.${key}`, 'text')) }; } catch (e) {
+      others[key] = { error: e instanceof TypeError ? '인터넷 연결을 확인하세요' : e.message };
+    }
+    draw();
+  }
+  function drawCross() {
+    const side = state.faction === 'horde' ? 'alliance' : 'horde', key = `${side}.${state.region}`, us = state.faction === 'horde' ? '호드' : '얼라이언스', them = side === 'horde' ? '호드' : '얼라이언스';
+    if (!others[key] || (others[key].at && Date.now() - others[key].at > 15 * 60e3)) fetchOther(side);
+    const o = others[key];
+    $('cross-h').textContent = `${us}에서 사서 ${them}에 팔기`;
+    $('cross-state').replaceChildren(...(o.prices ? [] : o.error ? [`${them} 시세를 불러오지 못했습니다. ${o.error}. `, el('button', { type: 'button', textContent: '다시 시도', onclick() { delete others[key]; draw(); } })] : [`${them} 시세를 불러오는 중`]));
+    if (!o.prices) { fill('cross', [], ' '); return; }
+    const rows = Object.keys(NAMES).map((id) => {
+      const a = state.prices[id], b = o.prices[id];
+      if (!a?.minBuyout || !b?.minBuyout || a.quantity < MIN_LISTED || b.quantity < MIN_LISTED) return null;
+      const sale = Math.min(b.minBuyout, b.median7d ?? b.minBuyout) * NEUTRAL;
+      return { id, buy: a.minBuyout, sale, gain: sale - a.minBuyout, a: a.quantity, b: b.quantity };
+    }).filter((x) => x && x.gain >= 2000 && x.gain >= x.buy * 0.15).sort((x, y) => y.gain - x.gain);
+    fill('cross', rows.slice(0, 10).map((x) => el('tr', {}, td('', item(x.id, nameOf(x.id))), td('n', money(x.buy)), td('n', money(x.sale)), signed(x.gain), td('n', `${x.a} / ${x.b}`))), Object.keys(state.prices).length ? '지금은 눈에 띄는 차이가 없습니다.' : '시세를 기다리는 중입니다.');
+  }
+  $('writ-tier').append(el('option', { value: '', textContent: '전체' }), ...T.tiers.map(([n, lv], i) => el('option', { value: i, textContent: `${n} (${lv}레벨부터)` })));
+  $('writ-tier').onchange = () => { writLimit = 10; drawWrits(); };
+  $('writ-more').onclick = () => { writLimit += 30; drawWrits(); };
+  for (const p of document.querySelectorAll('[data-src]')) p.append('출처: ', ...links(p.dataset.src.split(' ')));
+
   /* ---------- 한눈에 비교 ---------- */
   const cooldown = (c) => {
     const sale = saleNow(c.make), cost = c.use.reduce((s, [id, n]) => { const p = price(id); return p == null ? NaN : s + n * p; }, 0);
@@ -210,9 +280,9 @@
     const at = (x) => x.g ?? x.mid ?? (x.lo + x.hi) / 2;
     fill('all', rows.sort((a, b) => at(b) - at(a)).map((x) => el('tr', {}, td('', x.name, note(x.sub)), td('n gold', x.g != null ? `약 ${gold(x.g)}` : x.mid ? `평균 약 ${gold(x.mid)}` : span(x)), td('', x.need), td('dim', x.why), td('n', go(x.tab)))));
     fill('cd', F.cooldowns.map((c) => ({ c, v: cooldown(c) })).sort((a, b) => (b.v ?? 0) / b.c.hours - (a.v ?? 0) / a.c.hours).map(({ c, v }) => el('tr', {},
-      td('', item(c.make, c.name), note(`${c.prof} · ${c.use.map(([id, n]) => `${nameOf(id)} ${n}`).join(', ')}`)), td(`n ${v > 0 ? 'up' : 'down'}`, v == null ? '시세 없음' : money(v)),
+      td('', item(c.make, c.name), note(`${c.prof} · ${c.use.map(([id, n]) => `${nameOf(id)} ${n}`).join(', ')}`), note(c.note)), td(`n ${v > 0 ? 'up' : 'down'}`, v == null ? '시세 없음' : money(v)),
       td('n gold', v == null ? '-' : money((v * 168) / c.hours)), td('n', `${c.hours}시간`), td('n', String(state.prices[c.make]?.quantity ?? '-')))));
-    const week = (prof) => { const c = F.cooldowns.find((x) => x.prof === prof), v = cooldown(c); return v > 0 ? `${c.name}만 꾸준히 만들어도 1주일에 약 ${gold((v * 168) / c.hours / G)}입니다.` : ''; };
+    const week = (prof) => { const [c, v] = F.cooldowns.filter((x) => x.prof === prof).map((x) => [x, cooldown(x)]).sort((a, b) => b[1] / b[0].hours - a[1] / a[0].hours)[0]; return v > 0 ? `${c.name}만 꾸준히 만들어도 1주일에 약 ${gold((v * 168) / c.hours / G)}입니다.` : ''; };
     const skins = F.farms.filter((x) => x.kind === 'skin').map((x) => korean(x)).filter(Boolean), fish = F.farms.find((x) => x.kind === 'fish');
     const about = (x, f) => (x ? `시간당 약 ${gold(f(x) / G)}(${x.z.name}).` : '시세를 기다리는 중입니다.');
     $('prof').replaceChildren(...[
@@ -228,15 +298,21 @@
       if (prof) b.onclick = () => { $('craft-prof').value = prof; craftLimit = STEP; open(); };
       return el('div', {}, el('dt', { textContent: n }), el('dd', { textContent: text.trim() }), b);
     }));
+    const w = writRows().filter((x) => x.avg > 0);
+    $('once').replaceChildren(...[
+      ['장인의 계약서', w.length ? `지금 이득인 ${w.length}종을 모두 하면 약 ${gold(w.reduce((s, x) => s + x.avg, 0) / G)}로 추정합니다. 캐릭터마다 한 번뿐입니다.` : '시세를 기다리는 중입니다.'],
+      ['주간 던전 퀘스트', '1주일에 한 번, 평균 20~31골드로 추정합니다.'],
+      ['상인 물건 되팔기', '팔릴 때마다 몇 골드씩 남습니다. 하루에 팔리는 양이 적습니다.'],
+    ].map(([n, text]) => { const b = go('trade', '보기'); b.ariaLabel = `${n} 보기`; return el('div', {}, el('dt', { textContent: n }), el('dd', { textContent: text }), b); }));
     $('levels').replaceChildren(...F.levels.map(([lv, what, g]) => el('div', {}, el('dt', { textContent: `${lv}레벨` }), el('dd', {}, `${what} `, el('span', { className: 'gold', textContent: `시간당 ${g}골드` })))));
   }
 
-  const DRAW = { all: drawAll, herb() {}, ore: drawOre, dungeon() { drawZf(); drawDungeons(); }, hunt: drawHunt, enchant: drawEnchant, craft: drawCraft };
+  const DRAW = { all: drawAll, herb() {}, ore: drawOre, dungeon() { drawZf(); drawDungeons(); }, hunt: drawHunt, enchant: drawEnchant, craft: drawCraft, trade() { drawWrits(); drawFlips(); drawFavor(); drawCross(); } };
   const draw = () => DRAW[tab]?.();
   $('ore-copy-way').onclick = () => copyWay('ore-');
   $('ore-skill').value = store.get('ore-skill', 300);
   $('ore-skill').onchange = () => { store.set('ore-skill', num('ore-skill', 1, 400, 300)); rankOre(); };
   window.App.onUpdate = () => { draw(); rankOre(); };
-  $('refresh').addEventListener('click', () => { for (const k in crafts) if (!crafts[k].busy) delete crafts[k]; });
+  $('refresh').addEventListener('click', () => { for (const k in crafts) if (!crafts[k].busy) delete crafts[k]; for (const k in others) if (!others[k].busy) delete others[k]; });
   show(fromHash() || store.get('tab', 'all'));
 })();

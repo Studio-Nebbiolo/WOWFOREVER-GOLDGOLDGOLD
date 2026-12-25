@@ -31,6 +31,7 @@
   <button type="button" role="tab" id="t-hunt" data-tab="hunt" aria-controls="p-hunt">무두질·사냥</button>
   <button type="button" role="tab" id="t-enchant" data-tab="enchant" aria-controls="p-enchant">마법부여</button>
   <button type="button" role="tab" id="t-craft" data-tab="craft" aria-controls="p-craft">제작</button>
+  <button type="button" role="tab" id="t-trade" data-tab="trade" aria-controls="p-trade">거래·퀘스트</button>
 </nav>
 
 <section class="settings" aria-label="계산 조건">
@@ -191,13 +192,17 @@
     <tbody></tbody>
   </table></div>
 </section>
+<section class="block" aria-labelledby="once-h">
+  <h2 id="once-h">시간당으로 비교할 수 없는 것</h2>
+  <dl id="once" class="prof"></dl>
+</section>
 <section class="block" aria-labelledby="prof-h">
   <h2 id="prof-h">전문기술별 요약</h2>
   <dl id="prof" class="prof"></dl>
 </section>
 <section class="block" aria-labelledby="lv-h">
   <h2 id="lv-h">60레벨이 되기 전</h2>
-  <p class="note">해외 기록입니다. 60레벨에는 주간 던전 퀘스트로도 1주일에 평균 25~31골드를 받습니다.</p>
+  <p class="note">해외 기록입니다.</p>
   <dl id="levels" class="prof"></dl>
 </section>
 </div>
@@ -335,6 +340,61 @@
 </section>
 </div>
 
+<div id="p-trade" role="tabpanel" aria-labelledby="t-trade" hidden>
+<section class="block" aria-labelledby="writ-h">
+  <h2 id="writ-h">장인의 계약서</h2>
+  <p class="note">계약서와 거기 적힌 물건을 경매장에서 사서 내고 골드를 받는 퀘스트입니다. 12월 8일부터 <b>계약서마다 캐릭터당 한 번만</b> 할 수 있습니다. 얼라이언스는 붉은마루 산맥 남서쪽 초소의 Marcy Baker, 호드는 불모의 땅 크로스로드 옆 Dokimi에게 냅니다.</p>
+  <p class="note">보상은 매번 달라서 수습 최대 1골드, 숙련 최대 2골드 50실버, 전문 최대 6골드입니다. 표는 평균을 70실버, 1골드 87실버, 4골드 51실버로 추정해 계산합니다. 핫픽스 전 평균으로 어림한 값이라 몇 장 먼저 내 보고 맞는지 확인하세요.</p>
+  <p id="writ-sum" class="note"></p>
+  <div class="mix-opts"><label>등급 <select id="writ-tier"></select></label></div>
+  <div class="scroll"><table id="writs" class="cards"><thead><tr><th>낼 물건</th><th class="n">계약서 값</th><th class="n">물건 값</th><th class="n">평균 이익</th><th class="n">최대 이익</th><th class="n">등록 수(계약서 / 물건)</th></tr></thead><tbody></tbody></table></div>
+  <button type="button" id="writ-more" class="more">더 보기</button>
+  <p class="note" data-src="hf ab dw"></p>
+</section>
+<section class="block" aria-labelledby="flip-h">
+  <h2 id="flip-h">상인 물건 되팔기</h2>
+  <p class="note">상인에게 사서 경매장에 올리면 남는 물건입니다. 상인 가격은 해외에서 11월 16일에 확인한 값이라 평판 할인이나 패치로 다를 수 있습니다. 도안은 하루에 몇 장 안 팔리니 한두 장만 사세요. 등록 수가 5개보다 적으면 호가일 뿐일 수 있습니다.</p>
+  <div class="scroll"><table id="flips" class="cards"><thead><tr><th>물건</th><th>파는 곳</th><th class="n">상인 가격</th><th class="n">판매 수령액</th><th class="n">이익</th><th class="n">등록 수</th></tr></thead><tbody></tbody></table></div>
+  <p class="note" data-src="vf"></p>
+</section>
+<section class="block" aria-labelledby="weekly-h">
+  <h2 id="weekly-h">퀘스트로 받는 골드</h2>
+  <dl class="prof">
+    <div><dt>주간 던전 퀘스트</dt><dd>60레벨 5인 파티, 1주일에 한 번. 무법항의 Pix Xizzix에게 받습니다. 상점에 파는 10, 20, 40, 100골드짜리 중 하나가 나옵니다. 절반쯤은 10골드라는 집계도 있어 평균은 <span class="gold">20~31골드</span>로 봅니다.</dd></div>
+    <div><dt>금보다 값진 것</dt><dd>얼라이언스 전용, 캐릭터당 한 번. 알카즈 감옥 연속 퀘스트의 문서 상자에서 <span class="gold">25골드</span>가 나옵니다.</dd></div>
+  </dl>
+  <p class="note" data-src="wk qg"></p>
+</section>
+<section class="block" aria-labelledby="favor-h">
+  <h2 id="favor-h">보급품 상자와 상인의 호의</h2>
+  <p class="note">'잘못 놓인 보급품' 상자에 재료를 채워 계약서와 같은 사람에게 내면 상인의 호의를 받습니다. 그 호의로 설계도를 사서 경매장에 팝니다. 평판이 있어야 살 수 있는 설계도도 있으니 사기 전에 상인 창을 확인하세요. 받는 호의는 플레이어 제보 값입니다.</p>
+  <h3>호의가 싸게 나오는 상자</h3>
+  <div class="scroll"><table id="crates" class="cards"><thead><tr><th>상자</th><th>채울 재료</th><th class="n">상자와 재료 값</th><th class="n">받는 호의</th><th class="n">호의 1당</th><th class="n">등록 수</th></tr></thead><tbody></tbody></table></div>
+  <h3>호의로 사서 팔 설계도</h3>
+  <div class="scroll"><table id="favors" class="cards"><thead><tr><th>설계도</th><th class="n">필요한 호의</th><th class="n">호의 값</th><th class="n">판매 수령액</th><th class="n">이익</th><th class="n">등록 수</th></tr></thead><tbody></tbody></table></div>
+  <p class="note" data-src="mf ab"></p>
+</section>
+<section class="block" aria-labelledby="cross-h">
+  <h2 id="cross-h">상대 진영에 팔기</h2>
+  <p class="note">두 진영의 시세 차이입니다. 물건은 중립 경매장으로 넘기며 수수료 15%를 뺐습니다. 상대 진영에서 받아 팔아 줄 캐릭터나 사람이 필요하고, 올린 물건을 다른 사람이 먼저 살 수 있습니다. 상대 진영 경매장에서 다시 팔 때 드는 수수료 5%는 넣지 않았습니다. 양쪽에 20개 넘게 등록된 물건만 보여줍니다.</p>
+  <p id="cross-state" class="note" role="status"></p>
+  <div class="scroll"><table id="cross" class="cards"><thead><tr><th>물건</th><th class="n">사는 값</th><th class="n">판매 수령액</th><th class="n">개당 이익</th><th class="n">등록 수(사는 쪽 / 파는 쪽)</th></tr></thead><tbody></tbody></table></div>
+  <p class="note" data-src="dn"></p>
+</section>
+<section class="block" aria-labelledby="claim-h">
+  <h2 id="claim-h">커뮤니티 주장, 확인해 보니</h2>
+  <p class="note">2026년 12월 25일에 디시와 해외 사이트의 주장을 시세, 핫픽스 공지와 비교했습니다.</p>
+  <dl class="prof">
+    <div><dt>계약서로 하루 100골드</dt><dd>지금은 안 됩니다. 11월에 계약서를 10코퍼씩 사재기한 사람의 기록이고, 12월 8일부터 한 번만 할 수 있습니다.</dd></div>
+    <div><dt>줄파락 시간당 70골드</dt><dd>네임드 아이템의 상점가만으로는 46~57골드입니다. 운이 좋은 날의 기록일 수는 있어도 평균으로 보기는 어렵습니다.</dd></div>
+    <div><dt>마법사 몰이 150골드</dt><dd>12월 21~22일 핫픽스로 막혔습니다.</dd></div>
+    <div><dt>골팟 분배금</dt><dd>북미와 유럽은 금지, 한국은 허용입니다(<a href="https://www.invenglobal.com/articles/27234/world-of-warcraft-forever-to-allow-gdkp-in-korea" target="_blank" rel="noopener">인벤 글로벌</a>). 한 번에 얼마를 받는지는 믿을 만한 기록을 찾지 못했습니다.</dd></div>
+    <div><dt>자물쇠 따기, 차원문, 버스</dt><dd>할 수는 있지만 받는 값의 기록이 없어 금액을 적지 않았습니다.</dd></div>
+    <div><dt>버그, 현금 거래</dt><dd>계정 제재 대상이라 넣지 않았습니다.</dd></div>
+  </dl>
+</section>
+</div>
+
 <footer class="credit">시세: <a href="https://ahledger.com/">Prices from AHledger</a>. 아이템 이름과 아이콘: 와우 포에버 클라이언트(<a href="https://wago.tools/">wago.tools</a>). Blizzard Entertainment와 무관한 개인용 도구입니다.</footer>
 
 <script src="data.js?v=c9815270b"></script>
@@ -344,10 +404,11 @@
 <script src="items.js?v=b956ee97b"></script>
 <script src="crafts.js?v=18e60d6bb"></script>
 <script src="ore.js?v=0e386b0bb"></script>
-<script src="farms.js?v=e54229f3b"></script>
+<script src="farms.js?v=55efcb15"></script>
+<script src="trade.js?v=b3f77783"></script>
 <script src="recipes.js?v=8ccb360ab"></script>
 <script src="planner.js?v=752a1598b"></script>
-<script src="app.js?v=2baa514ab"></script>
-<script src="money.js?v=b6dbc98eb"></script>
+<script src="app.js?v=85df066e"></script>
+<script src="money.js?v=4afcef52"></script>
 </body>
 </html>

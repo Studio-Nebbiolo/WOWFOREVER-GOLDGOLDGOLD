@@ -446,7 +446,7 @@
   };
 
   // money.js(채광, 던전, 제작 탭)가 함께 쓰는 것들
-  window.App = { house, market, regionName, $, API, M, COLORS, el, icon, item, items, label, num, money, price, spike, saleNow, options, get, state, store, mine, priceInput, showWay, copyWay };
+  window.App = { house, market, regionName, $, API, M, COLORS, el, icon, item, items, label, num, money, price, spike, saleNow, options, get, parseTable, state, store, mine, priceInput, showWay, copyWay };
 
   function pickFaction(f) {
     state.faction = f;
