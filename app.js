@@ -34,10 +34,12 @@
   };
   const icon = (id) => {
     const name = window.HERB_ICONS[id];
-    return name ? el('img', { className: 'ic', src: `https://render.worldofwarcraft.com/us/icons/56/${name}.jpg`, alt: '', width: 20, height: 20, loading: 'lazy', referrerPolicy: 'no-referrer', onerror() { this.remove(); } }) : null;
+    const img = name ? el('img', { className: 'ic', src: `https://render.worldofwarcraft.com/us/icons/56/${name}.jpg`, alt: '', width: 20, height: 20, loading: 'lazy', referrerPolicy: 'no-referrer', onerror() { this.remove(); } }) : null;
+    if (img) img.dataset.item = id;
+    return img;
   };
   const effect = (id) => window.HERB_EFFECTS[id];
-  const item = (id, text) => el('span', { className: 'it', title: effect(id) || '' }, icon(id), text);
+  const item = (id, text) => el('span', { className: 'it' }, icon(id), text);
   // 표의 제작품 칸: 이름(Wowhead 한국어 페이지로 연결)과 효과
   const product = (id, name) => [
     el('a', { className: 'it', href: `https://www.wowhead.com/forever/ko/item=${id}`, target: '_blank', rel: 'noopener' }, icon(id), name),
@@ -391,6 +393,38 @@
     if (f in mixSaved) $(f)[k] = mixSaved[f];
     $(f).addEventListener('change', () => { store.set('mix', { ...store.get('mix', {}), [f]: $(f)[k] }); remix(); });
   }
+  // 아이콘 툴팁. 마우스는 올리면, 터치는 아이콘을 누르면, 키보드는 제작품 이름에 초점이 가면 뜬다.
+  const tip = el('div', { id: 'tip', role: 'tooltip', hidden: true });
+  document.body.append(tip);
+  const hideTip = () => { tip.hidden = true; tip.at = null; };
+  function showTip(img) {
+    const id = +img.dataset.item, herb = HERBS[byId[id]], p = price(id);
+    const recipe = state.recipes.find((r) => r.result.id === id), used = recipe ? null : state.recipes.flatMap((r) => r.reagents).find((x) => x.id === id);
+    const kind = herb ? `약초 · 약초채집 숙련도 ${herb.skill}` : MATS[id] ? '약초를 캘 때 나오는 재료' : recipe ? `연금술 숙련도 ${window.HERB_RECIPES[slugOf(recipe.result.name)]?.skill ?? recipe.recipe.skillRequired}` : '제작 재료';
+    tip.replaceChildren(
+      el('img', { src: img.src, alt: '', width: 40, height: 40, referrerPolicy: 'no-referrer' }),
+      el('div', {}, el('strong', { textContent: MATS[id] || kor((recipe?.result || used)?.name || '') }), el('div', { className: 'dim', textContent: kind }),
+        recipe ? el('div', { className: 'fx', textContent: effect(id) || '다른 제작에 쓰는 재료' }) : null,
+        p ? el('div', { className: 'gold', textContent: `개당 ${money(p)}` }) : null));
+    tip.hidden = false; tip.at = img;
+    const a = img.getBoundingClientRect(), b = tip.getBoundingClientRect(), W = document.documentElement.clientWidth;
+    tip.style.left = `${Math.max(8, Math.min(a.left, W - b.width - 8))}px`;
+    tip.style.top = `${a.bottom + 8 + b.height > innerHeight && a.top > b.height + 8 ? a.top - b.height - 8 : a.bottom + 8}px`;
+  }
+  const iconAt = (e) => e.target.closest?.('.ic');
+  let touch = false;
+  document.addEventListener('pointerdown', (e) => { touch = e.pointerType !== 'mouse'; }, true);
+  document.addEventListener('pointerover', (e) => { if (e.pointerType === 'mouse') { const i = iconAt(e); if (i) showTip(i); else if (tip.at) hideTip(); } });
+  document.addEventListener('click', (e) => {
+    const i = touch && iconAt(e);
+    if (!i) { hideTip(); return; }
+    if (!i.closest('button')) e.preventDefault(); // 링크나 체크박스 대신 설명만 띄운다. 지역 목록은 선택도 함께 된다.
+    if (tip.at === i) hideTip(); else showTip(i);
+  }, true);
+  document.addEventListener('focusin', (e) => { const i = !touch && e.target.matches?.('a.it:focus-visible') && e.target.querySelector('.ic'); if (i) showTip(i); else if (!touch) hideTip(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hideTip(); });
+  document.addEventListener('scroll', hideTip, true);
+
   drawBag();
   for (const b of document.querySelectorAll('[data-sort]')) b.onclick = () => { state.sort = b.dataset.sort; store.set('sort', state.sort); rankMix(); drawRank(); $('rank').scrollTop = 0; };
   $('refresh').onclick = () => load(true);
