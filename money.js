@@ -1,6 +1,6 @@
 // 탭 전환과 채광, 던전, 무두질·사냥, 마법부여, 제작, 비교 화면. 시세와 공통 함수는 app.js의 window.App에서 가져온다.
 (() => {
-  const { $, API, M, COLORS, el, icon, item, items, label, num, money, price, spike, saleNow, options, get, state, store, mine, priceInput, showWay, copyWay } = window.App;
+  const { house, market, regionName, $, API, M, COLORS, el, icon, item, items, label, num, money, price, spike, saleNow, options, get, state, store, mine, priceInput, showWay, copyWay } = window.App;
   const ORE = window.ORE_DATA, F = window.FARM_DATA, NAMES = window.ITEM_NAMES, BOOK = window.CRAFT_RECIPES;
   const G = 10000, KEEP = 1 - M.AH_CUT;
   const nameOf = (id, fallback) => NAMES[id] || fallback || `아이템 ${id}`;
@@ -115,7 +115,7 @@
     $('zf-gold').textContent = money(run * n * G); $('zf-run').textContent = `한 판 평균 ${money(run * G)}, 우두머리 ${zf.on.size}명`;
     fill('zf-routes', F.zf.routes.map(([name], i) => { const g = routeGold(i); return el('tr', {}, td('', name), td('n', money(g * G)), ...[5, 4, 3].map((k) => td('n gold', gold(g * k)))); }));
     const p = price(11178), shard = (p || 0) * KEEP;
-    $('zf-shard').textContent = p ? `이 아이템들은 마력 추출하면 ${nameOf(11178)}이 나옵니다. 지금 한국 시세로 수수료를 빼면 ${money(shard)}입니다. 상점가가 그보다 낮은 것만 추출하세요.` : '마력 추출 결정의 시세를 불러오면 비교해 드립니다.';
+    $('zf-shard').textContent = p ? `이 아이템들은 마력 추출하면 ${nameOf(11178)}이 나옵니다. 지금 ${regionName()} 시세로 수수료를 빼면 ${money(shard)}입니다. 상점가가 그보다 낮은 것만 추출하세요.` : '마력 추출 결정의 시세를 불러오면 비교해 드립니다.';
     fill('zf-items', F.zf.items.map(([name, boss, v]) => el('tr', {}, td('', name), td('dim', boss), td('n', money(v * G)), td('n', p ? money(shard) : '-'),
       td(p && shard > v * G ? 'up' : '', p ? (shard > v * G ? '마력 추출' : '상점') : '-'))));
   }
@@ -125,7 +125,7 @@
   }
 
   /* ---------- 무두질, 사냥, 낚시 ---------- */
-  // 해외에서 잰 속도와 드롭률에 한국 시세를 넣은 시간당 골드
+  // 해외에서 잰 속도와 드롭률에 고른 국가의 시세를 넣은 시간당 골드
   const korean = (x) => { const p = x.main && price(x.main); return p ? (p * KEEP * x.per * x.rate) / G + x.other : null; };
   function drawHunt() {
     for (const kind of ['skin', 'mob', 'fish']) {
@@ -139,13 +139,13 @@
   }
 
   /* ---------- 제작 ---------- */
-  const crafts = {}; // 진영과 전문기술별 { at, recipes } 또는 { error }
-  const recipesOf = (prof) => crafts[`${state.faction}/${prof}`];
+  const crafts = {}; // 국가, 진영, 전문기술별 { at, recipes } 또는 { error }
+  const recipesOf = (prof) => crafts[`${house()}/${prof}`];
   async function fetchCraft(prof) {
-    const f = state.faction, key = `${f}/${prof}`, hit = crafts[key];
+    const key = `${house()}/${prof}`, hit = crafts[key];
     if (hit?.busy || (hit?.recipes && Date.now() - hit.at < 15 * 60e3)) return;
     crafts[key] = { busy: true };
-    try { crafts[key] = { at: Date.now(), recipes: (await get(`${API}/crafting/forever.pvp.${f}.kr?profession=${encodeURIComponent(prof)}`, 'json')).recipes }; } catch (e) {
+    try { crafts[key] = { at: Date.now(), recipes: (await get(`${API}/crafting/${market()}?profession=${encodeURIComponent(prof)}`, 'json')).recipes }; } catch (e) {
       crafts[key] = { error: e instanceof TypeError ? '인터넷 연결을 확인하세요' : e.message };
     }
     draw();
@@ -154,7 +154,7 @@
     const hit = recipesOf(prof);
     if (!hit) { fetchCraft(prof); }
     const now = recipesOf(prof);
-    $(stateId).replaceChildren(...(now.recipes ? [] : now.error ? [`제작 시세를 불러오지 못했습니다. ${now.error}. `, el('button', { type: 'button', textContent: '다시 시도', onclick() { delete crafts[`${state.faction}/${prof}`]; draw(); } })] : ['제작 시세를 불러오는 중']));
+    $(stateId).replaceChildren(...(now.recipes ? [] : now.error ? [`제작 시세를 불러오지 못했습니다. ${now.error}. `, el('button', { type: 'button', textContent: '다시 시도', onclick() { delete crafts[`${house()}/${prof}`]; draw(); } })] : ['제작 시세를 불러오는 중']));
     if (!now.recipes) { fill(table, [], ' '); return 0; }
     const list = now.recipes.map((r) => {
       const [book, need] = BOOK[r.result.id] || [], cost = r.reagents.reduce((s, x) => s + x.qty * (mine()[x.id] ?? x.price ?? 0), 0);
@@ -197,15 +197,15 @@
     const best = (key) => state.ranking.reduce((a, b) => (a && key(a) >= key(b) ? a : b), null);
     const herb = best((x) => x.r.gold), potion = best((x) => x.mix?.total || 0), top = ore.ranking[0];
     const rows = [];
-    if (herb) rows.push({ name: '약초 캐서 그대로 팔기', sub: herb.z.name, g: herb.r.gold / G, need: '약초채집', why: '한국 시세, 동선 계산', tab: 'herb' });
-    if (potion) rows.push({ name: '약초 캐서 물약으로 팔기', sub: potion.z.name, g: potion.mix.total / G, need: '약초채집, 연금술', why: '한국 시세, 동선 계산', tab: 'herb' });
-    if (top) rows.push({ name: '광석 캐기', sub: top.z.name, g: top.r.gold / G, need: '채광', why: '한국 시세, 동선 계산', tab: 'ore' });
+    if (herb) rows.push({ name: '약초 캐서 그대로 팔기', sub: herb.z.name, g: herb.r.gold / G, need: '약초채집', why: `${regionName()} 시세, 동선 계산`, tab: 'herb' });
+    if (potion) rows.push({ name: '약초 캐서 물약으로 팔기', sub: potion.z.name, g: potion.mix.total / G, need: '약초채집, 연금술', why: `${regionName()} 시세, 동선 계산`, tab: 'herb' });
+    if (top) rows.push({ name: '광석 캐기', sub: top.z.name, g: top.r.gold / G, need: '채광', why: `${regionName()} 시세, 동선 계산`, tab: 'ore' });
     const z = routeGold(0);
     rows.push({ name: '줄파락 솔로 네임드', sub: '우두머리 7명, 시간당 4~5판', lo: z * 4, hi: z * 5, need: '60레벨, 줄파락의 나무망치', why: '상점가(어느 서버나 같음)', tab: 'dungeon' });
     for (const d of F.dungeons.filter((x) => x.top)) rows.push({ name: `${d.name} 솔로`, lo: d.lo, hi: d.hi, need: `60레벨 ${d.who === '아무나' ? '아무 직업' : d.who}`, why: evidence(d), tab: 'dungeon' });
     for (const x of F.farms.filter((f) => f.top)) {
       const k = korean(x), base = { name: x.name, sub: x.where, need: x.need, tab: 'hunt' };
-      rows.push(k ? { ...base, g: k, why: `한국 시세, ${evidence(x)} ${span(x)}` } : { ...base, lo: x.lo, hi: x.hi, mid: x.mid, why: evidence(x) });
+      rows.push(k ? { ...base, g: k, why: `${regionName()} 시세, ${evidence(x)} ${span(x)}` } : { ...base, lo: x.lo, hi: x.hi, mid: x.mid, why: evidence(x) });
     }
     const at = (x) => x.g ?? x.mid ?? (x.lo + x.hi) / 2;
     fill('all', rows.sort((a, b) => at(b) - at(a)).map((x) => el('tr', {}, td('', x.name, note(x.sub)), td('n gold', x.g != null ? `약 ${gold(x.g)}` : x.mid ? `평균 약 ${gold(x.mid)}` : span(x)), td('', x.need), td('dim', x.why), td('n', go(x.tab)))));
@@ -218,7 +218,7 @@
     $('prof').replaceChildren(...[
       ['약초채집', about(herb, (x) => x.r.gold), 'herb'], ['연금술', `캔 약초를 물약으로 만들면 ${about(potion, (x) => x.mix?.total || 0)} ${week('연금술')}`, 'herb'],
       ['채광', `${about(top, (x) => x.r.gold)} 신비한 수정이 나오느냐에 따라 크게 달라집니다.`, 'ore'],
-      ['무두질', skins.length ? `한국 시세로 시간당 약 ${Math.round(Math.min(...skins))}~${gold(Math.max(...skins))}입니다. 해외 최고 기록은 63골드입니다.` : '해외 기록은 시간당 40~63골드입니다.', 'hunt'],
+      ['무두질', skins.length ? `${regionName()} 시세로 시간당 약 ${Math.round(Math.min(...skins))}~${gold(Math.max(...skins))}입니다. 해외 최고 기록은 63골드입니다.` : '해외 기록은 시간당 40~63골드입니다.', 'hunt'],
       ['낚시', `해외 기록은 시간당 ${span(fish)}입니다.`, 'hunt'],
       ['마법부여', '시간당 기록이 없습니다. 마력 추출한 재료를 팔거나 오일, 마법 걸린 가죽을 만들어 팝니다.', 'enchant'],
       ['재봉술', `${week('재봉술')} 나머지는 제작품마다 다릅니다.`, 'craft', 'Tailoring'], ['가죽세공', `${week('가죽세공')} 나머지는 제작품마다 다릅니다.`, 'craft', 'Leatherworking'],

@@ -30,6 +30,8 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; m
 
 .top { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px; margin-bottom: 16px; }
 .sub, .note, .credit { color: var(--dim); font-size: 13px; }
+.region { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--dim); }
+.region select { color: var(--ink); font-size: 15px; }
 .seg { display: flex; }
 .seg button { border-radius: 0; padding: 7px 18px; }
 .seg button:first-child { border-radius: 6px 0 0 6px; }

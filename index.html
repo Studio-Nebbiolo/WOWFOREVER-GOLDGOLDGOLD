@@ -4,14 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>와우 포에버 수익 계산기 - 한국 PvP 서버</title>
-<link rel="stylesheet" href="style.css?v=e487ae34b">
+<link rel="stylesheet" href="style.css?v=36720bfc">
 </head>
 <body>
 <header class="top">
   <div>
     <h1>와우 포에버 수익 계산기</h1>
-    <p class="sub">한국 PvP 서버 경매장 시세 기준</p>
+    <p class="sub"><span data-region>한국</span> PvP 서버 경매장 시세 기준</p>
   </div>
+  <label class="region">국가 <select id="region"></select></label>
   <div class="seg" role="group" aria-label="진영">
     <button type="button" data-faction="alliance">얼라이언스</button>
     <button type="button" data-faction="horde">호드</button>
@@ -165,7 +166,8 @@
     <li>시세는 플레이어가 애드온으로 올린 스캔이라 몇 시간에서 며칠 늦을 수 있고, 스캔마다 값이 크게 다르기도 합니다. 그래서 7일 중간값을 기본으로 쓰되, 지금 최저가가 더 싸면 최저가로 계산합니다. 7일이나 30일 중간값보다 크게 오른 약초에는 "급등" 표시가 붙습니다. 팔기 전에 게임 안 가격을 확인하고, 다르면 시세 칸을 고치세요.</li>
     <li>지도에 찍힌 지점이 모두 차 있는 것은 아닙니다. 약초마다 동시에 뜨는 개수가 정해져 있고, 캐면 같은 묶음의 다른 지점에 다시 나옵니다. 표의 "동시에 뜨는 곳"이 그 수이며 계산에 들어가 있습니다.</li>
     <li>"물약으로 팔 때" 순위는 약초로 팔 때 가장 좋은 동선에서 한 시간 캔 약초를 최적 조합으로 만들어 판 금액을 채집과 제조 시간을 합쳐 시간당으로 나눈 값입니다. 병을 포함한 재료비와 수수료는 뺐습니다. 제조 시간은 물약 3~5초, 영약과 변환 25초입니다. 경매장과 상인을 오가는 시간은 넣지 않았습니다.</li>
-    <li>한국 서버는 하루 판매량 자료가 없어, 최적 조합은 물약마다 경매장 등록 수의 10%까지만 만드는 것으로 제한합니다. 물약 값은 위에서 고른 기준과 지금 최저가 중 낮은 쪽을, 사는 재료는 높은 쪽을 씁니다. 위에 넣은 연금술 숙련도로 못 만드는 물약은 빠집니다.</li>
+    <li>한국처럼 하루 판매량 자료가 없는 서버가 있어, 최적 조합은 물약마다 경매장 등록 수의 10%까지만 만드는 것으로 제한합니다. 물약 값은 위에서 고른 기준과 지금 최저가 중 낮은 쪽을, 사는 재료는 높은 쪽을 씁니다. 위에 넣은 연금술 숙련도로 못 만드는 물약은 빠집니다.</li>
+    <li>국가를 바꾸면 경매장 시세만 바뀝니다. 좌표, 드롭률, 상점가는 모든 나라가 같다고 봅니다.</li>
     <li>한 번에 많이 올리면 가격이 떨어집니다. 등록 보증금과 유찰도 계산에 없습니다.</li>
   </ul>
   <p class="credit">시세: <a id="ahl" href="https://ahledger.com/">Prices from AHledger</a>. 약초 좌표: <a href="https://metabot.gg/ko_KR/wow-forever/map/farming">MetaBot.GG 약초·광석 지도</a>. 도안: <a href="https://metabot.gg/ko_KR/wow-forever/professions/alchemy">MetaBot.GG 연금술</a>, <a href="https://wow.gg/ko/professions/forever/alchemy">wow.gg</a>, <a href="https://www.method.gg/wow-forever/all-alchemy-recipes-and-best-alchemy-consumables-in-wow-forever">Method</a>. 아이콘 이름, 시전 시간, 물약 효과: <a href="https://www.wowhead.com/forever">Wowhead</a>. Blizzard Entertainment와 무관한 개인용 도구입니다.</p>
@@ -175,7 +177,7 @@
 <div id="p-all" role="tabpanel" aria-labelledby="t-all" hidden>
 <section class="block" aria-labelledby="all-h">
   <h2 id="all-h">시간당 얼마나 버나</h2>
-  <p class="note">'한국 시세'는 지금 경매장 값으로 계산한 추정치이고, '해외 기록'은 해외 서버 플레이어가 올린 금액입니다. 서버 시세, 직업, 장비에 따라 크게 달라지니 순위보다 범위를 보세요.</p>
+  <p class="note">'<span data-region>한국</span> 시세'는 지금 경매장 값으로 계산한 추정치이고, '해외 기록'은 해외 서버 플레이어가 올린 금액입니다. 서버 시세, 직업, 장비에 따라 크게 달라지니 순위보다 범위를 보세요.</p>
   <div class="scroll"><table id="all" class="cards">
     <thead><tr><th>방법</th><th class="n">시간당</th><th>필요한 것</th><th>근거</th><th></th></tr></thead>
     <tbody></tbody>
@@ -249,7 +251,7 @@
 <div id="p-dungeon" role="tabpanel" aria-labelledby="t-dungeon" hidden>
 <section class="block" aria-labelledby="zf-h">
   <h2 id="zf-h">줄파락 솔로, 우두머리만 잡기</h2>
-  <p class="note">우두머리가 주는 파란 아이템을 상점에 파는 금액입니다. 상점가는 어느 서버나 같아서 한국에서도 그대로 통합니다. 일반 몬스터 전리품과 희귀 몬스터는 뺐습니다.</p>
+  <p class="note">우두머리가 주는 파란 아이템을 상점에 파는 금액입니다. 상점가는 어느 나라 서버나 같습니다. 일반 몬스터 전리품과 희귀 몬스터는 뺐습니다.</p>
   <div class="zf-top">
     <label>한 시간에 도는 횟수 <select id="zf-runs"><option>1</option><option>2</option><option>3</option><option>4</option><option selected>5</option></select></label>
     <p>시간당 <strong id="zf-gold" class="gold-big"></strong> <span id="zf-run" class="dim"></span></p>
@@ -288,17 +290,17 @@
 <div id="p-hunt" role="tabpanel" aria-labelledby="t-hunt" hidden>
 <section class="block" aria-labelledby="skin-h">
   <h2 id="skin-h">무두질</h2>
-  <p class="note">'한국 시세로'는 해외에서 잰 사냥 속도와 드롭률에 지금 한국 시세를 넣은 추정치입니다. 주재료가 아닌 수입은 해외 값 그대로입니다.</p>
-  <div class="scroll"><table id="skin" class="cards"><thead><tr><th>사냥감</th><th class="n">한국 시세로</th><th class="n">해외 기록</th><th>필요한 것</th><th>주재료와 근거</th></tr></thead><tbody></tbody></table></div>
+  <p class="note">'<span data-region>한국</span> 시세로'는 해외에서 잰 사냥 속도와 드롭률에 지금 <span data-region>한국</span> 시세를 넣은 추정치입니다. 주재료가 아닌 수입은 해외 값 그대로입니다.</p>
+  <div class="scroll"><table id="skin" class="cards"><thead><tr><th>사냥감</th><th class="n"><span data-region>한국</span> 시세로</th><th class="n">해외 기록</th><th>필요한 것</th><th>주재료와 근거</th></tr></thead><tbody></tbody></table></div>
 </section>
 <section class="block" aria-labelledby="mob-h">
   <h2 id="mob-h">야외 사냥</h2>
   <p class="note">12월 1일부터 야외 몬스터의 피해가 20% 늘어, 그 전 기록은 지금보다 높을 수 있습니다.</p>
-  <div class="scroll"><table id="mob" class="cards"><thead><tr><th>사냥감</th><th class="n">한국 시세로</th><th class="n">해외 기록</th><th>필요한 것</th><th>주재료와 근거</th></tr></thead><tbody></tbody></table></div>
+  <div class="scroll"><table id="mob" class="cards"><thead><tr><th>사냥감</th><th class="n"><span data-region>한국</span> 시세로</th><th class="n">해외 기록</th><th>필요한 것</th><th>주재료와 근거</th></tr></thead><tbody></tbody></table></div>
 </section>
 <section class="block" aria-labelledby="fish-h">
   <h2 id="fish-h">낚시</h2>
-  <div class="scroll"><table id="fish" class="cards"><thead><tr><th>장소</th><th class="n">한국 시세로</th><th class="n">해외 기록</th><th>필요한 것</th><th>주재료와 근거</th></tr></thead><tbody></tbody></table></div>
+  <div class="scroll"><table id="fish" class="cards"><thead><tr><th>장소</th><th class="n"><span data-region>한국</span> 시세로</th><th class="n">해외 기록</th><th>필요한 것</th><th>주재료와 근거</th></tr></thead><tbody></tbody></table></div>
 </section>
 </div>
 
@@ -320,7 +322,7 @@
 <div id="p-craft" role="tabpanel" aria-labelledby="t-craft" hidden>
 <section class="block" aria-labelledby="craft-h">
   <h2 id="craft-h">만들어 파는 전문기술</h2>
-  <p class="note">재료를 모두 사서 한 번 만들어 팔 때 남는 돈입니다. 제작은 시간이 아니라 팔리는 양이 수입을 정하고, 한국 서버의 하루 판매량은 공개된 자료가 없어 시간당으로 바꾸지 않았습니다. 등록 수가 적은 물건은 호가만 높고 안 팔릴 수 있습니다.</p>
+  <p class="note">재료를 모두 사서 한 번 만들어 팔 때 남는 돈입니다. 제작은 시간이 아니라 팔리는 양이 수입을 정하고, 하루 판매량은 한국처럼 자료가 없는 서버가 있어 시간당으로 바꾸지 않았습니다. 등록 수가 적은 물건은 호가만 높고 안 팔릴 수 있습니다.</p>
   <div class="mix-opts">
     <label>전문기술 <select id="craft-prof"></select></label>
     <label>숙련도 <input id="craft-skill" type="number" min="1" max="315" value="300"></label>
@@ -345,7 +347,7 @@
 <script src="farms.js?v=e54229f3b"></script>
 <script src="recipes.js?v=8ccb360ab"></script>
 <script src="planner.js?v=752a1598b"></script>
-<script src="app.js?v=bc325ffeb"></script>
-<script src="money.js?v=fd826fe0b"></script>
+<script src="app.js?v=2baa514a"></script>
+<script src="money.js?v=b6dbc98e"></script>
 </body>
 </html>

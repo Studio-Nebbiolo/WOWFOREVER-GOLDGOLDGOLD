@@ -18,10 +18,12 @@
   if ('gather' in saved && !('summon' in saved) && +saved.mount > 1) saved.gather = Math.max(3, saved.gather - 3);
   for (const f of FIELDS) if (f in saved) $(f)[prop(f)] = saved[f];
 
+  // AHledger에 와우 포에버 PvP 시세가 있는 국가. 대만은 아직 올라온 시세가 없다(2026-12-25).
+  const REGIONS = { kr: '한국', us: '북미', eu: '유럽', cn: '중국' };
   const FIRST = matchMedia('(max-width: 900px)').matches ? 10 : 20; // 연금술 표에 처음 보여줄 개수
 
   const state = {
-    faction: store.get('side', 'alliance'), prices: {}, recipes: [], asOf: null, loadedAt: {}, cache: {},
+    faction: store.get('side', 'alliance'), region: REGIONS[store.get('region', 'kr')] ? store.get('region', 'kr') : 'kr', prices: {}, recipes: [], asOf: null, loadedAt: {}, cache: {},
     mine: store.get('mine', { horde: {}, alliance: {} }), zone: store.get('zone', null), manual: null,
     ranking: [], limit: FIRST, hyjal: store.get('hyjal', {}), loadId: 0,
     sort: store.get('sort', 'herb'), bag: store.get('bag', {}), result: null, zoneName: '',
@@ -76,7 +78,11 @@
   $('map-all').onclick = () => map.reset(); $('map-zone').onclick = () => map.focus();
   $('map-in').onclick = () => map.zoom(1.6); $('map-out').onclick = () => map.zoom(1 / 1.6);
 
-  const mine = () => state.mine[state.faction];
+  // 시세와 직접 고친 값은 국가와 진영마다 따로 둔다. 한국은 예전에 저장한 값과 이어지도록 진영 이름만 쓴다.
+  const house = () => (state.region === 'kr' ? state.faction : `${state.faction}.${state.region}`);
+  const market = () => `forever.pvp.${state.faction}.${state.region}`;
+  const regionName = () => REGIONS[state.region];
+  const mine = () => (state.mine[house()] ??= {});
   const price = (id) => {
     if (mine()[id] != null) return mine()[id];
     const p = state.prices[id];
@@ -125,15 +131,14 @@
   }
 
   async function load(force) {
-    const f = state.faction, id = ++state.loadId;
+    const f = house(), id = ++state.loadId;
     const hit = state.cache[f];
     if (!force && hit && Date.now() - hit.at < 15 * 60e3) return apply(hit);
     status('시세를 불러오는 중');
-    const market = `forever.pvp.${f}.kr`;
     const [table, craft] = await Promise.allSettled([
-      get(`${API}/pricetable/${market}`, 'text').then(parseTable), get(`${API}/crafting/${market}?profession=Alchemy`, 'json'),
+      get(`${API}/pricetable/${market()}`, 'text').then(parseTable), get(`${API}/crafting/${market()}?profession=Alchemy`, 'json'),
     ]);
-    if (id !== state.loadId) return; // 그사이 진영을 바꿨다
+    if (id !== state.loadId) return; // 그사이 진영이나 국가를 바꿨다
     if (table.status === 'rejected') {
       if (!await apply(hit || { prices: {}, recipes: [], asOf: null })) return;
       const why = table.reason instanceof TypeError ? '인터넷 연결을 확인하세요' : table.reason.message;
@@ -149,7 +154,7 @@
   // 동선은 한 번 짜면 모델이 기억한다. 처음에는 오래 걸리므로 조금씩 나눠 미리 짜서 화면이 멈추지 않게 한다.
   const warmed = new Set();
   async function warm(isCurrent) {
-    const f = state.faction;
+    const f = house();
     if (warmed.has(f)) return;
     let last = performance.now();
     for (let i = 0; i < ZONES.length && isCurrent(); i++) {
@@ -169,7 +174,7 @@
     await warm(isCurrent);
     if (!isCurrent()) return false;
     if (e.page && /^https:\/\/ahledger\.com\//.test(e.page)) $('ahl').href = e.page;
-    if (e.asOf) {
+    if (e.asOf && Object.keys(e.prices).length) {
       const h = (Date.now() - new Date(e.asOf)) / 36e5;
       const age = h < 1 ? '1시간 이내' : h < 48 ? `${Math.round(h)}시간 전` : `${Math.round(h / 24)}일 전`;
       status(`경매장 스캔: ${age}` + (h > 48 ? '. 지금 가격과 다를 수 있습니다' : ''), h > 48);
@@ -441,7 +446,7 @@
   };
 
   // money.js(채광, 던전, 제작 탭)가 함께 쓰는 것들
-  window.App = { $, API, M, COLORS, el, icon, item, items, label, num, money, price, spike, saleNow, options, get, state, store, mine, priceInput, showWay, copyWay };
+  window.App = { house, market, regionName, $, API, M, COLORS, el, icon, item, items, label, num, money, price, spike, saleNow, options, get, state, store, mine, priceInput, showWay, copyWay };
 
   function pickFaction(f) {
     state.faction = f;
@@ -449,6 +454,13 @@
     load();
   }
 
+  $('region').append(...Object.entries(REGIONS).map(([k, v]) => el('option', { value: k, textContent: v, selected: k === state.region })));
+  const nameRegion = () => {
+    for (const e of document.querySelectorAll('[data-region]')) e.textContent = regionName();
+    document.title = `와우 포에버 수익 계산기 - ${regionName()} PvP 서버`;
+  };
+  $('region').onchange = () => { state.region = $('region').value; store.set('region', state.region); nameRegion(); load(); };
+  nameRegion();
   for (const b of document.querySelectorAll('[data-faction]')) b.onclick = () => { store.set('side', b.dataset.faction); pickFaction(b.dataset.faction); };
   for (const f of FIELDS) $(f).addEventListener('change', () => {
     store.set('settings', Object.fromEntries(FIELDS.map((k) => [k, $(k)[prop(k)]])));
