@@ -122,27 +122,31 @@
   }
 
   /* 캘 약초를 고른다. 어림으로 고른 조합과 가장 값나가는 약초 하나, 두 곳에서 시작해 약초를 하나씩 빼거나 더해 본다.
-     후보는 지금 동선을 고쳐 어림한 수익으로 추리고, 동선을 새로 짜서 정말 오를 때만 받아들인다. */
-  function best(zone, eligible, HERBS, price, opt) {
+     후보는 지금 동선을 고쳐 어림한 수익으로 추리고, 동선을 새로 짜서 정말 오를 때만 받아들인다.
+     worth(결과)를 주면 약초로 판 돈 대신 그 값이 가장 큰 조합을 고른다. from은 함께 시작해 볼 조합이다. */
+  function best(zone, eligible, HERBS, price, opt, worth = (r) => r.gold, from = null) {
     if (!eligible.length) return null;
-    const run = (set) => ({ herbs: set, ...simulate(zone, set, HERBS, price, opt, shortest(zone, set)) });
+    const rate = (r) => ({ ...r, score: worth(r) });
+    const run = (set) => rate({ herbs: set, ...simulate(zone, set, HERBS, price, opt, shortest(zone, set)) });
     const value = (h) => nodeValue(h, HERBS[h], price, opt.rare);
-    const richest = eligible.reduce((a, b) => (value(b) > value(a) ? b : a));
+    const only = (h) => worth(simulate(zone, new Set([h]), HERBS, price, opt));
+    const key = from ? Object.fromEntries(eligible.map((h) => [h, only(h)])) : null, most = from ? (h) => key[h] : value;
+    const richest = eligible.reduce((a, b) => (most(b) > most(a) ? b : a));
     let top = null;
-    for (const start of [trim(zone, eligible, HERBS, price, opt), new Set([richest])]) {
+    for (const start of [from || trim(zone, eligible, HERBS, price, opt), new Set([richest])]) {
       let cur = run(start);
       for (let turn = 0; turn < 12; turn++) {
         const tries = eligible.filter((h) => cur.herbs.size > 1 || !cur.herbs.has(h)).map((h) => {
           const set = new Set(cur.herbs), had = set.delete(h);
           if (!had) set.add(h);
           const path = had ? cur.path.filter((p) => p[2] !== h) : insert(cur.path, zone.herbs[h].pins.map(([x, y]) => [x, y, h]));
-          return { set, gold: simulate(zone, set, HERBS, price, opt, path).gold };
-        }).sort((a, b) => b.gold - a.gold).slice(0, 2);
-        const up = tries.filter((t) => t.gold > cur.gold * 0.97).map((t) => run(t.set)).find((r) => r.gold > cur.gold + 1e-6);
+          return { set, score: worth(simulate(zone, set, HERBS, price, opt, path)) };
+        }).sort((a, b) => b.score - a.score).slice(0, 2);
+        const up = tries.filter((t) => t.score > cur.score * 0.97).map((t) => run(t.set)).find((r) => r.score > cur.score + 1e-6);
         if (!up) break;
         cur = up;
       }
-      if (!top || cur.gold > top.gold) top = cur;
+      if (!top || cur.score > top.score) top = cur;
     }
     return top;
   }

@@ -6,7 +6,10 @@
   function simplex(c, A, b, u) {
     const n = c.length;
     const rows = A.map((r, i) => [...r, b[i]]);
-    for (let j = 0; j < n; j++) { const r = new Array(n + 1).fill(0); r[j] = 1; r[n] = u[j]; rows.push(r); }
+    for (let j = 0; j < n; j++) {
+      if (A.some((r, i) => r[j] > 0 && b[i] / r[j] <= u[j])) continue; // 다른 제약식이 이미 더 좁게 막는 상한은 넣지 않아도 답이 같다
+      const r = new Array(n + 1).fill(0); r[j] = 1; r[n] = u[j]; rows.push(r);
+    }
     const basis = rows.map((_, i) => n + i), out = c.map((_, j) => j);
     const z = [...c.map((v) => -v), 0];
     for (let iter = 0; iter < 5000; iter++) {
@@ -41,7 +44,7 @@
   /* items: [{ gain, use: {재료 id: 1회 수량}, cap }]
      gain은 재료 약초를 그냥 파는 대신 1회 만들 때 더 버는 금액이다.
      stock: {재료 id: 가진 수량}. 반환: 각 item의 제작 횟수(정수)와 늘어난 금액. */
-  function plan(items, stock, maxNodes = 400) {
+  function plan(items, stock, maxNodes = 50) {
     const idx = items.map((_, i) => i).filter((i) => items[i].gain > EPS && items[i].cap >= 1);
     const ids = [...new Set(idx.flatMap((i) => Object.keys(items[i].use)))];
     const c = idx.map((i) => items[i].gain);
@@ -90,10 +93,11 @@
   }
 
   /* (base + 물약 이익) / (hours + 제조 시간)이 가장 큰 조합. items에는 1회 제조 시간 time(시간 단위)이 더 있다.
-     제조에 쓴 시간을 못 캔 값으로 쳐서 빼고, 나온 시간당 수익을 다시 넣어 값이 멈출 때까지 푼다(Dinkelbach). */
-  function planRate(items, stock, base, hours) {
+     제조에 쓴 시간을 못 캔 값으로 쳐서 빼고, 나온 시간당 수익을 다시 넣어 값이 멈출 때까지 푼다(Dinkelbach).
+     from은 답에 가까울 것 같은 시간당 수익이다. 어디서 시작해도 답은 같고, 가까우면 빨리 끝난다. */
+  function planRate(items, stock, base, hours, from) {
     const sum = (n, k) => items.reduce((s, x, i) => s + n[i] * x[k], 0);
-    let rate = hours ? base / hours : 0, res = null;
+    let rate = hours ? from ?? base / hours : 0, res = null;
     for (let turn = 0; turn < 20; turn++) {
       const on = items.map((x, i) => i).filter((i) => items[i].gain - rate * items[i].time > 0);
       const p = plan(on.map((i) => ({ ...items[i], gain: items[i].gain - rate * items[i].time })), stock);
@@ -112,11 +116,11 @@
      그 시간에 캐서 버는 것보다 적게 남는 제작품을 하나씩 빼고, 남은 것도 하나씩 빼 보며 시간당 수익이 오르면 뺀다. */
   function planSetup(items, stock, base, hours, setup) {
     if (!hours || !setup) return { ...planRate(items, stock, base, hours), setup: 0 };
-    const solve = (ban) => {
+    const solve = (ban, from) => {
       const on = items.map((_, i) => i).filter((i) => !ban.has(items[i].group)), sub = on.map((i) => items[i]);
       const tally = (r) => { const by = new Map(); r.counts.forEach((n, k) => { if (n) { const e = by.get(sub[k].group) || { gain: 0, time: setup }; e.gain += n * sub[k].gain; e.time += n * sub[k].time; by.set(sub[k].group, e); } }); return by; };
-      let r = planRate(sub, stock, base, hours), by = tally(r);
-      if (by.size) { r = planRate(sub, stock, base, hours + setup * by.size); by = tally(r); }
+      let r = planRate(sub, stock, base, hours, from), by = tally(r);
+      if (by.size) { r = planRate(sub, stock, base, hours + setup * by.size, from ?? r.rate); by = tally(r); }
       const counts = new Array(items.length).fill(0);
       on.forEach((i, k) => { counts[i] = r.counts[k]; });
       return { ...r, counts, by, setup: setup * by.size, rate: (base + r.gain) / (hours + r.craft + setup * by.size) };
@@ -125,14 +129,34 @@
     for (;;) {
       let worst = null, low = 0;
       for (const [g, e] of now.by) { const v = e.gain - now.rate * e.time; if (v < low) { low = v; worst = g; } }
-      if (worst != null) { ban = new Set([...ban, worst]); now = solve(ban); continue; }
+      if (worst != null) { ban = new Set([...ban, worst]); now = solve(ban, now.rate); continue; }
       let better = null;
-      for (const g of now.by.keys()) { const b = new Set([...ban, g]), r = solve(b); if (r.rate > (better?.r.rate ?? now.rate) + 0.5) better = { b, r }; }
+      for (const g of now.by.keys()) { const b = new Set([...ban, g]), r = solve(b, now.rate); if (r.rate > (better?.r.rate ?? now.rate) + 0.5) better = { b, r }; }
       if (!better) return now;
       ban = better.b; now = better.r;
     }
   }
 
-  const api = { plan, planRate, planSetup, simplex };
+  /* planSetup의 시간당 수익만 빠르게 어림한다. 캘 약초를 고르려고 여러 조합을 견줄 때 쓴다. 정수 해를 끝까지 찾지 않고
+     소수 해를 내림해 채우며, 준비 시간만큼도 남지 않는 제작품을 하나씩 뺀다. */
+  function quick(items, stock, base, hours, setup) {
+    const ban = new Set();
+    let rate = base / hours, top = rate;
+    for (let turn = 0; turn < 24; turn++) {
+      const on = items.filter((x) => !ban.has(x.group) && x.gain - rate * x.time > 0);
+      const { counts } = plan(on.map((x) => ({ ...x, gain: x.gain - rate * x.time })), stock, 1), by = new Map();
+      counts.forEach((n, k) => { if (n) { const e = by.get(on[k].group) || { gain: 0, time: setup }; e.gain += n * on[k].gain; e.time += n * on[k].time; by.set(on[k].group, e); } });
+      let worst = null, low = 0, gain = 0, time = 0;
+      for (const [g, e] of by) { const v = e.gain - rate * e.time; gain += e.gain; time += e.time; if (v < low) { low = v; worst = g; } }
+      if (worst != null) { ban.add(worst); continue; }
+      const now = (base + gain) / (hours + time);
+      top = Math.max(top, now);
+      if (now <= rate * 1.0001) break;
+      rate = now;
+    }
+    return top;
+  }
+
+  const api = { plan, planRate, planSetup, quick, simplex };
   if (typeof module !== 'undefined') module.exports = api; else root.PotionPlanner = api;
 })(typeof window === 'undefined' ? globalThis : window);

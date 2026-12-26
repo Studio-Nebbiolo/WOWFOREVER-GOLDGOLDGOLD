@@ -53,22 +53,24 @@ end
 
 local estimating
 -- 예상치를 여러 프레임에 나눠 계산한다. done(결과)
-local function estimate(zone, set, done)
-	local copy = {}
-	for i in pairs(set) do copy[i] = true end
+local function estimate(d, done)
+	local zone = d.zone
 	local co, started = nil, 0
 	co = coroutine.create(function()
-		return Model.Estimate(zone, copy, ns.Options(), function()
-			if debugprofilestop() - started > 5 then coroutine.yield() end
-		end)
+		local function breathe() if debugprofilestop() - started > 5 then coroutine.yield() end end
+		-- 직접 고르지 않았으면 물약까지 만들 때 가장 많이 버는 것을 고른다
+		local best = d.auto and Model.Recommend(zone, d.skill, ns.Options(), true, breathe)
+		local copy = {}
+		for i in pairs(best or d.set) do copy[i] = true end
+		return Model.Estimate(zone, copy, ns.Options(), breathe), best
 	end)
 	estimating = co
 	local function go()
 		if estimating ~= co then return end
 		started = debugprofilestop()
-		local ok, r = coroutine.resume(co)
+		local ok, r, best = coroutine.resume(co)
 		if not ok then estimating = nil; geterrorhandler()(r) return end
-		if coroutine.status(co) == "dead" then estimating = nil; done(r) else C_Timer.After(0, go) end
+		if coroutine.status(co) == "dead" then estimating = nil; done(r, best) else C_Timer.After(0, go) end
 	end
 	go()
 end
@@ -92,7 +94,7 @@ function ns.Prepare()
 	if saved then
 		for i in pairs(saved) do if zone.up[i] and Model.Can(i, skill) then d.set[i] = true end end
 	end
-	if not next(d.set) then d.set = Model.Recommend(zone, skill, ns.Options()) end
+	if not next(d.set) then d.set, d.auto = Model.Recommend(zone, skill, ns.Options()), true end
 	ns.draft = d
 	ns.Reckon()
 end
@@ -113,14 +115,14 @@ end
 function ns.Reckon()
 	local d = ns.draft
 	if not d then return end
-	estimate(d.zone, d.set, function(r) d.est = r; ns.Changed() end)
+	estimate(d, function(r, best) d.est, d.set = r, best or d.set; ns.Changed() end)
 	ns.Changed()
 end
 
 function ns.Pick(i, on)
 	local d = ns.draft
 	if not d then return end
-	d.set[i] = on or nil
+	d.set[i], d.auto = on or nil, nil
 	ns.char.picked[d.map] = d.set
 	ns.Reckon()
 end
@@ -272,7 +274,7 @@ end
 -- 도안이 있는지 직접 고른다
 function ns.Recipe(spell, on)
 	ns.char.noRecipe[spell] = not on and "off" or nil
-	ns.Changed()
+	if ns.draft and ns.draft.auto then ns.Reckon() else ns.Changed() end -- 만들 물약이 달라지면 추천 약초도 달라진다
 end
 
 local choose -- 아래 '안내'에서 정한다

@@ -233,8 +233,8 @@ function Model.Can(i, skill)
 end
 
 --[[ 시간당 수익이 가장 큰 종류 조합. 전부 캐는 것과 가장 값나가는 하나, 두 곳에서 시작해 하나씩 빼거나 더해 본다.
-     물속 약초는 추천하지 않는다. ]]
-function Model.Recommend(zone, skill, opt)
+     물속 약초는 추천하지 않는다. brew면 약초로 판 돈 대신 물약까지 만들어 판 돈으로 견준다. 오래 걸리므로 breathe로 여러 프레임에 나눈다. ]]
+function Model.Recommend(zone, skill, opt, brew, breathe)
 	local can, rich = {}, nil
 	for i in pairs(zone.up) do
 		if Model.Can(i, skill) and not ns.ITEMS[i].water then
@@ -244,10 +244,31 @@ function Model.Recommend(zone, skill, opt)
 	end
 	if not rich then return {} end
 	table.sort(can)
-	local function gold(set) return next(set) and simulate(zone, set, opt, length(pick(zone, set))).gold or 0 end
+	local known = {}
+	local function gold(set)
+		if not next(set) then return 0 end
+		if not brew then return simulate(zone, set, opt, length(pick(zone, set))).gold end
+		local key = {}
+		for _, i in ipairs(can) do if set[i] then key[#key + 1] = i end end
+		key = table.concat(key, " ")
+		if not known[key] then
+			if breathe then breathe() end
+			known[key] = Model.Brew(Model.Haul(simulate(zone, set, opt, length(pick(zone, set))).per, 1), 3600).rate
+		end
+		return known[key]
+	end
 	local all, top, most = {}, nil, -1
 	for _, i in ipairs(can) do all[i] = true end
-	for _, set in ipairs({ all, { [rich] = true } }) do
+	local starts = { all, { [rich] = true } }
+	if brew then
+		-- 물약으로 값나가는 하나씩 셋과, 약초로 팔 때의 추천에서도 시작한다
+		local one, by = {}, {}
+		for k, i in ipairs(can) do one[i], by[k] = gold({ [i] = true }), i end
+		table.sort(by, function(a, b) if one[a] ~= one[b] then return one[a] > one[b] end return a < b end)
+		starts = { all, Model.Recommend(zone, skill, opt) }
+		for k = 1, math.min(3, #by) do starts[#starts + 1] = { [by[k]] = true } end
+	end
+	for _, set in ipairs(starts) do
 		local cur = gold(set)
 		for _ = 1, 20 do
 			local best, up = nil, cur + 1e-6

@@ -28,7 +28,7 @@
     faction: store.get('side', 'alliance'), region: REGIONS[store.get('region', 'kr')] ? store.get('region', 'kr') : 'kr', prices: {}, recipes: [], aid: [], asOf: null, loadedAt: {}, cache: {},
     mine: store.get('mine', { horde: {}, alliance: {} }), zone: store.get('zone', null), manual: null,
     ranking: [], limit: FIRST, hyjal: store.get('hyjal', {}), loadId: 0,
-    sort: store.get('sort', 'herb'), alchSort: store.get('alch-sort', 'hourly'), bag: store.get('bag', {}), result: null, zoneName: '',
+    sort: store.get('sort', 'potion'), alchSort: store.get('alch-sort', 'hourly'), bag: store.get('bag', {}), result: null, zoneName: '',
   };
 
   const slugOf = (n) => n.toLowerCase().replace(/'/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -369,7 +369,8 @@
     if (warmed.has(f)) return;
     let last = performance.now();
     for (let i = 0; i < ZONES.length && isCurrent(); i++) {
-      M.best(ZONES[i], eligible(ZONES[i]), HERBS, price, options());
+      const z = ZONES[i], r = M.best(z, eligible(z), HERBS, price, options());
+      if (r) forPotion(z, r);
       if (performance.now() - last < 40) continue;
       status(`채집 동선을 계산하는 중 (${i + 1}/${ZONES.length})`);
       await new Promise((r) => { setTimeout(r); });
@@ -522,8 +523,26 @@
     return { total: m.rate, made: m.picks.map((x) => [x.r.result.id, `${kor(x.r.result.name)}(개당 ${money(state.prices[x.r.result.id]?.minBuyout ?? x.r.resultPrice)})`]) };
   };
   const byPotion = () => state.sort === 'potion';
+  // 물약까지 만들 때 가장 많이 버는 약초 조합. 어림으로 고르고, 약초로 팔 때의 추천보다 정말 더 버는지 끝까지 계산해 확인한다.
+  function forPotion(z, r) {
+    const recipes = priced(), rare = rareRate(), setup = setupTime(), worth = (s) => {
+      const stock = M.haul(s.rows, 1, HERBS, rare), { list, limit } = mixCandidates(stock, recipes);
+      return window.PotionPlanner.quick(list, { ...stock, ...limit }, s.gold, 1, setup);
+    };
+    const p = M.best(z, eligible(z), HERBS, price, options(), worth, r.herbs);
+    return { p, sure: p.score > worth(r) * 1.06 }; // 어림은 정답보다 많아야 5~6% 낮다. 차이가 그보다 크면 다시 확인하지 않아도 된다
+  }
   function rankMix() {
-    for (const x of state.ranking) x.mix = potionIncome(x.r);
+    for (const x of state.ranking) {
+      const { p, sure } = forPotion(x.z, x.r), same = p.herbs.size === x.r.herbs.size && [...p.herbs].every((h) => x.r.herbs.has(h));
+      x.p = same ? x.r : p; x.mix = potionIncome(x.p);
+      if (same || sure) continue;
+      const herb = potionIncome(x.r);
+      if (herb.total >= x.mix.total) { x.p = x.r; x.mix = herb; }
+    }
+    order();
+  }
+  function order() {
     state.ranking.sort(byPotion() ? (a, b) => b.mix.total - a.mix.total : (a, b) => b.r.gold - a.r.gold);
     map.places(state.ranking.map(({ z, r, mix }) => ({ z, label: `${z.name} 시간당 약초 ${money(r.gold)}, 물약 ${money(mix.total)}` })));
   }
@@ -531,9 +550,10 @@
 
   function drawRank() {
     for (const b of document.querySelectorAll('[data-sort]')) b.setAttribute('aria-pressed', b.dataset.sort === state.sort);
-    $('rank').replaceChildren(...state.ranking.map(({ z, r, mix }, i) => {
-      const what = !byPotion() ? items(r.rows.map((x) => [HERBS[x.slug].id, HERBS[x.slug].name]))
-        : [...(mix.made.length ? items(mix.made.slice(0, 2)) : ['물약보다 약초로 파는 편이 이득']), mix.made.length > 2 ? ` 외 ${mix.made.length - 2}종` : '', ` · 약초로만 ${money(r.gold)}`];
+    $('rank').replaceChildren(...state.ranking.map(({ z, r, p, mix }, i) => {
+      const herbs = (x) => items(x.rows.map((y) => [HERBS[y.slug].id, HERBS[y.slug].name]));
+      const what = !byPotion() ? herbs(r)
+        : [...herbs(p), ' → ', ...(mix.made.length ? items(mix.made.slice(0, 2)) : ['물약보다 약초로 파는 편이 이득']), mix.made.length > 2 ? ` 외 ${mix.made.length - 2}종` : ''];
       const b = el('button', { type: 'button', onclick: () => pickZone(z.slug) },
         el('span', { className: 'pos' }, thumb(z), el('span', { className: 'no', textContent: i + 1 })),
         el('span', { className: 'zn' }, z.name + ' ', el('span', { textContent: z.level })),
@@ -554,15 +574,16 @@
       tb.replaceChildren(); showWay(null, []); $('plan').hidden = true; state.result = null; state.zoneName = ''; drawMix(); return;
     }
     const { z } = hit, opt = options();
-    let set = hit.r.herbs, r = hit.r;
+    let r = byPotion() ? hit.p : hit.r, set = r.herbs;
     if (state.manual) { set = state.manual; r = M.simulate(z, set, HERBS, price, opt, M.shortest(z, set)); }
     const color = Object.fromEntries(Object.keys(z.herbs).map((h, i) => [h, COLORS[i % COLORS.length]]));
 
     $('zone-h').textContent = z.name;
-    put('zone-gold', `시간당 ${money(r.gold)}`);
+    const brewed = potionIncome(r).total;
+    put('zone-gold', `시간당 ${money(byPotion() ? brewed : r.gold)}`);
     $('facts').replaceChildren(...[
       ['지역 레벨', z.level || '-'], ['한 바퀴', set.size ? `${Math.round(r.lap / 60)}분` : '-'],
-      ['동선', `${(r.metres / 1000).toFixed(1)}km`], ['시간당 채집', `${Math.round(r.nodes)}회`], ['물약으로 만들면', `시간당 ${money(potionIncome(r).total)}`],
+      ['동선', `${(r.metres / 1000).toFixed(1)}km`], ['시간당 채집', `${Math.round(r.nodes)}회`], byPotion() ? ['약초로만 팔면', `시간당 ${money(r.gold)}`] : ['물약으로 만들면', `시간당 ${money(brewed)}`],
       ...(opt.rare ? Object.entries(M.rareCount(r.rows, opt.rare)).map(([id, n]) => [item(id, `${MATS[id]}(추정)`), `시간당 ${n.toFixed(1)}개`]) : []),
     ].map(([k, v]) => el('div', {}, el('dt', {}, k), el('dd', { textContent: v }))));
 
@@ -677,15 +698,17 @@
 
   // 물약 제작 한도(등록 수 대비 비율). 비워 두면 제한이 없고, 재료는 올라온 매물 수까지 산다.
   const mixShare = () => { const v = num('mix-limit', 1, 100, 0); return v ? v / 100 : Infinity; };
-  function mixCandidates(stock) {
+  function mixCandidates(stock, recipes = priced()) {
     const share = mixShare(), buy = $('mix-buy').checked, keep = 1 - M.AH_CUT;
     // limit는 여러 방식이 함께 나눠 쓰는 한도다. 물약마다 만들 수 있는 횟수와, 재료마다 경매장에서 살 수 있는 양이 들어간다.
     const list = [], limit = {};
-    for (const r of priced()) {
+    for (const r of recipes) {
+      const have = r.reagents.filter((x) => stock[x.id] > 0);
+      if (!have.length) continue;
       const listed = r.resultListed || 0, sale = saleNow(r.result.id), spell = r.recipe.spellId;
       if (listed < 10 || !sale || skipped.has(spell)) continue;
-      const have = r.reagents.filter((x) => stock[x.id] > 0), rest = r.reagents.filter((x) => !(stock[x.id] > 0));
-      if (!have.length || (!buy && rest.some((x) => MATS[x.id]))) continue;
+      const rest = r.reagents.filter((x) => !(stock[x.id] > 0));
+      if (!buy && rest.some((x) => MATS[x.id])) continue;
       const made = (r.result.qtyMin + r.result.qtyMax) / 2 || 1, cap = share === Infinity
         // 제한이 없어도 캔 약초를 적어도 한 가지는 쓰므로, 만들 수 있는 횟수는 이보다 많을 수 없다
         ? have.reduce((s, x) => s + Math.floor(stock[x.id] / x.qty), 0) : Math.max(1, Math.floor((listed * share) / made));
@@ -1054,7 +1077,7 @@
   document.addEventListener('scroll', hideTip, true);
 
   drawBag();
-  for (const b of document.querySelectorAll('[data-sort]')) b.onclick = () => { state.sort = b.dataset.sort; store.set('sort', state.sort); rankMix(); drawRank(); $('rank').scrollTop = 0; };
+  for (const b of document.querySelectorAll('[data-sort]')) b.onclick = () => { state.sort = b.dataset.sort; store.set('sort', state.sort); state.manual = null; order(); drawRank(); drawZone(); $('rank').scrollTop = 0; };
   $('copy-way').onclick = () => copyWay();
   $('refresh').onclick = () => load(true);
   $('auto').onclick = () => { state.manual = null; drawZone(); };
