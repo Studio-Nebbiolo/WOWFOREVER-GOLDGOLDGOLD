@@ -133,7 +133,7 @@ function ns.Start()
 		map = d.map, set = set, goals = goals, goalGold = d.est.gold * hours, lap = d.est.lap,
 		seconds = ns.db.minutes * 60, elapsed = 0, picks = 0, counts = {}, running = true,
 	}
-	for _, p in ipairs(d.zone.pins) do p.seen, p.sure = nil, nil end
+	Model.Clear(d.zone)
 	ns.Begin()
 	ns.Print(("%s에서 채집을 시작합니다. 목표 %d분, %s."):format(d.zone.name, ns.db.minutes, Model.Money(d.est.gold * hours)))
 end
@@ -165,6 +165,7 @@ function ns.Finish()
 	local s = ns.char.session
 	if not s then return end
 	ns.Print(("채집 기록: %d분 동안 %d번 캐서 %s (경매장 수수료 뺀 금액)."):format(math.floor(s.elapsed / 60 + 0.5), s.picks, Model.Money(ns.Earned())))
+	if ns.zone then Model.Clear(ns.zone) end
 	ns.char.session, ns.zone = nil, nil
 	ns.Forget()
 	ns.Prepare()
@@ -273,42 +274,55 @@ function ns.SetTarget(p, me)
 	ns.Changed()
 end
 
+--[[ from에서 다음에 갈 곳을 정해 done(p)로 알린다. 확인된 자리가 있으면 그중 걸어서 가장 가까운 곳,
+     없으면 예측한 자리 가운데 하나다. 후보까지 실제로 걷는 거리를 재 보고 정한다. ]]
+local function decide(from, skip, ahead, done)
+	local s, zone, now, opt = ns.char.session, ns.zone, GetTime(), ns.Options()
+	local sure = Model.Sure(zone, s.set, from, skip)
+	local list = sure[1] and sure or Model.Candidates(zone, s.set, from, now, opt, skip)
+	if not list[1] then return done(nil) end
+	Router.Costs(zone, from, list, function(costs)
+		local best = list[1]
+		if costs and sure[1] then
+			for _, p in ipairs(sure) do
+				if costs[p] and (not costs[best] or costs[p] < costs[best]) then best = p end
+			end
+		elseif costs then
+			best = Model.Next(zone, s.set, from, now, opt, costs, skip)[1] or best
+		end
+		done(best)
+	end, ahead)
+end
+
 -- 지금 자리를 다 보면 갈 곳을 미리 정해 길까지 찾아 둔다. guide.after = { p, points }
 local function lookAhead()
-	local s, zone, here, now, opt = ns.char.session, ns.zone, guide.target, GetTime(), ns.Options()
-	local mine, after = turn, {}
+	local here, mine, after = guide.target, turn, {}
 	guide.after = after
-	local list = Model.Candidates(zone, s.set, here, now, opt, here)
-	if #list == 0 then return end
-	Router.Costs(zone, here, list, function(costs)
-		if mine ~= turn then return end
-		local p = costs and Model.Next(zone, s.set, here, now, opt, costs, here)[1] or list[1]
-		Router.Path(zone, here, p, function(points)
-			if mine == turn then after.p, after.points = p, points end
+	decide(here, here, true, function(p)
+		if not p or mine ~= turn or guide.after ~= after then return end
+		Router.Path(ns.zone, here, p, function(points)
+			if mine == turn and guide.after == after then after.p, after.points = p, points end
 		end, true)
-	end, true)
+	end)
 end
 
 -- 다음에 나올 만한 자리를 고른다. 미리 찾아 둔 곳이 있으면 그리로, 없으면 후보까지 실제로 걷는 거리를 재 보고 정한다.
 function choose(me, skip)
 	local ready = guide.after
-	if ready and ready.p and not (ready.p.seen and GetTime() - ready.p.seen < 60) and Model.Dist(me, guide.target or me) < 60 then
+	local found = Model.Sure(ns.zone, ns.char.session.set, me, skip)[1]
+	if ready and ready.p and (ready.p.sure or not found) and not (ready.p.seen and GetTime() - ready.p.seen < 60) and Model.Dist(me, guide.target or me) < 60 then
 		ns.Forget()
 		guide.target, guide.asked = ready.p, GetTime()
 		setFollow(ready.points)
 		if not ready.points then askPath(me) end
 		return ns.Changed()
 	end
-	local s, zone, now, opt = ns.char.session, ns.zone, GetTime(), ns.Options()
 	ns.Forget()
 	guide.choosing = true
 	local mine = turn
-	local list = Model.Candidates(zone, s.set, me, now, opt, skip)
-	if #list == 0 then guide.choosing = nil return end
-	Router.Costs(zone, me, list, function(costs)
+	decide(me, skip, false, function(p)
 		if mine ~= turn then return end
-		local at = ns.Me() or me
-		ns.SetTarget(costs and Model.Next(zone, s.set, me, now, opt, costs, skip)[1] or list[1], at)
+		if p then ns.SetTarget(p, ns.Me() or me) else guide.choosing = nil end
 	end)
 end
 
@@ -320,15 +334,21 @@ function ns.Skip()
 	if me and me.c == ns.zone.cont then choose(me, p) end
 end
 
--- 미니맵 점을 가리켜 확인한 자리로 바로 안내한다.
-function ns.Spotted(i, at)
+--[[ 실제로 나온 것을 at에서 확인했다. 25미터 안에 아는 자리가 있으면 그 자리, 없으면 새 자리로 표시하고 바로 그리로 안내한다.
+     이미 더 가까운 확인된 자리로 가는 중이면 그곳부터 들른다. near면 at이 어림이라 아는 자리에만 맞춘다. ]]
+function ns.Spotted(i, at, near)
 	local s, zone = ns.char.session, ns.zone
 	if not s or not s.running or not zone or at.c ~= zone.cont then return end
-	local p = Model.Nearest(zone, at, 60, i)
-	if not p or p.sure then return end
-	p.sure, p.seen = true, nil
-	local me = ns.Me()
-	if me then ns.SetTarget(p, me) end
+	local p = Model.Nearest(zone, at, near and 60 or 25, i) or not near and Model.Add(zone, i, at)
+	if not p then return end
+	local known = p.sure
+	p.sure, p.seen = GetTime(), nil
+	if known then return end
+	ns.revision = (ns.revision or 0) + 1
+	guide.after = nil
+	local me, now = ns.Me(), guide.target
+	if not me or p == now then return end
+	if not now or not now.sure or Model.Dist(me, p) < Model.Dist(me, now) - 10 then ns.SetTarget(p, me) end
 end
 
 local function tick(dt)
@@ -348,6 +368,8 @@ local function tick(dt)
 	local busy = casting or looting or InCombatLockdown()
 	if not busy then
 		for _, p in ipairs(zone.pins) do
+			-- 확인한 지 5분이 지나면 누가 캐 갔을 수 있으므로 예상 자리로 되돌린다
+			if p.sure and now - p.sure > 300 and p ~= guide.target then p.sure = nil end
 			if s.set[p.i] and p ~= guide.target and not p.sure and Model.Dist(me, p) < PASS then p.seen = now end
 		end
 	end

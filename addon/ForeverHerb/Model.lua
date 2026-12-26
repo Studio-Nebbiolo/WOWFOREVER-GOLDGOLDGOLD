@@ -245,9 +245,10 @@ end
 
 --[[ 이 자리에 지금 나와 있을 확률. 한 종류는 자리 #pins곳 가운데 up곳에만 나와 있고, 캐면 재생성 시간 뒤 아무 빈 자리에 나온다.
      그래서 비운 자리(p.seen)의 확률은 0에서 시작해, 안 들른 시간이 길수록 계속 오른다. 평소 확률에 이르는 시간은 R이다.
-     미니맵에서 확인한 자리(p.sure)는 확실하다고 본다. zone.lap은 한 바퀴 시간, zone.began은 채집을 시작한 때다. ]]
+     눈으로 확인한 자리(p.sure = 확인한 때)는 확실하다고 본다. 자료에 없던 곳에서 확인한 자리(p.temp)는 비우면 끝이다. zone.lap은 한 바퀴 시간, zone.began은 채집을 시작한 때다. ]]
 function Model.Chance(zone, p, now)
 	if p.sure then return 1 end
+	if p.temp then return 0 end
 	local R = ns.ITEMS[p.i].respawn + (zone.lap or 600) / 2
 	local dt = p.seen and now - p.seen or R + now - (zone.began or now)
 	return 1 - exp(-zone.up[p.i] / zone.count[p.i] * KEEP * dt / R)
@@ -305,6 +306,32 @@ function Model.Next(zone, set, from, now, opt, costs, skip)
 	return list
 end
 
+-- 확인된 자리를 가까운 순서로. 예상 자리보다 늘 먼저 안내한다.
+function Model.Sure(zone, set, from, skip)
+	local list = {}
+	for _, p in ipairs(zone.pins) do if p.sure and set[p.i] and p ~= skip then list[#list + 1] = p end end
+	table.sort(list, function(a, b) return dist(from, a) < dist(from, b) end)
+	for k = #list, 13, -1 do list[k] = nil end
+	return list
+end
+
+-- 자료에 없는 곳에서 확인한 자리를 더한다.
+function Model.Add(zone, i, at)
+	local x, y = Model.ToMap(zone.map, at.n, at.w)
+	local p = { i = i, n = at.n, w = at.w, c = at.c, x = x, y = y, temp = true }
+	zone.pins[#zone.pins + 1] = p
+	return p
+end
+
+-- 새로 시작할 때 지난 기록을 지운다.
+function Model.Clear(zone)
+	for k = #zone.pins, 1, -1 do
+		local p = zone.pins[k]
+		p.seen, p.sure = nil, nil
+		if p.temp then table.remove(zone.pins, k) end
+	end
+end
+
 -- 길찾기로 거리를 재 볼 후보: 예측이 고른 자리와, 확률 대비 가까운 자리들
 function Model.Candidates(zone, set, from, now, opt, skip)
 	local list, had = Model.Next(zone, set, from, now, opt, nil, skip), {}
@@ -318,6 +345,26 @@ function Model.Candidates(zone, set, from, now, opt, skip)
 	table.sort(near, function(a, b) return a.s > b.s end)
 	for k = 1, math.min(12 - math.min(#list, 8), #near) do list[#list + 1] = near[k].p end
 	return list
+end
+
+-- 종류마다 점 색을 정한다. 지역 안에서 값나가는 순서로 잘 구분되는 색부터 준다. 금색은 안내하는 길과 확인된 자리에 쓰므로 뺐다.
+local COLORS = {
+	{ 0.25, 0.8, 1 }, { 1, 0.4, 0.85 }, { 0.6, 1, 0.35 }, { 1, 0.5, 0.2 }, { 0.68, 0.52, 1 }, { 1, 1, 1 },
+	{ 1, 0.3, 0.3 }, { 0.2, 0.9, 0.7 }, { 0.35, 0.5, 1 }, { 1, 0.75, 0.8 }, { 0.8, 0.62, 0.42 }, { 0.65, 0.65, 0.65 },
+}
+function Model.Color(zone, i)
+	if not zone.color then
+		local list = {}
+		for k in pairs(zone.up) do list[#list + 1] = k end
+		table.sort(list, function(a, b)
+			local x, y = Model.NodeValue(a), Model.NodeValue(b)
+			if x ~= y then return x > y end
+			return a < b
+		end)
+		zone.color = {}
+		for n, k in ipairs(list) do zone.color[k] = COLORS[(n - 1) % #COLORS + 1] end
+	end
+	return zone.color[i]
 end
 
 -- 가장 가까운 자리. i를 주면 그 종류만 본다.

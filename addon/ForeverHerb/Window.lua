@@ -60,8 +60,12 @@ local function row(k)
 	r.icon = r:CreateTexture(nil, "ARTWORK")
 	r.icon:SetSize(16, 16)
 	r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+	r.dot = r:CreateTexture(nil, "ARTWORK")
+	r.dot:SetTexture(ns.DISC)
+	r.dot:SetSize(8, 8)
+	r.dot:SetPoint("LEFT", r.icon, "RIGHT", 5, 0)
 	r.name = text(r)
-	r.name:SetPoint("LEFT", r.icon, "RIGHT", 5, 0)
+	r.name:SetPoint("LEFT", r.icon, "RIGHT", 18, 0)
 	r.value = text(r)
 	r.value:SetPoint("RIGHT", 0, 0)
 	r.value:SetJustifyH("RIGHT")
@@ -70,7 +74,8 @@ local function row(k)
 	return r
 end
 
-local function fill(k, y, id, name, value, color, check)
+-- dot은 지도에 찍히는 점 색. 지도에 없는 것은 비운다
+local function fill(k, y, id, name, value, color, dot, check)
 	local r = row(k)
 	r:ClearAllPoints()
 	r:SetPoint("TOPLEFT", 12, y)
@@ -79,6 +84,8 @@ local function fill(k, y, id, name, value, color, check)
 	r.icon:ClearAllPoints()
 	r.icon:SetPoint("LEFT", check ~= nil and 20 or 0, 0)
 	r.icon:SetTexture(C_Item.GetItemIconByID(id) or 134400)
+	r.dot:SetShown(dot ~= nil)
+	if dot then r.dot:SetVertexColor(unpack(dot)) end
 	r.name:SetText(name)
 	r.value:SetText(value)
 	r.name:SetTextColor(unpack(color))
@@ -122,7 +129,7 @@ local function drawDraft()
 		local h, on = ns.ITEMS[i], d.set[i] or false
 		local per = on and d.est and d.est.per[i]
 		n = n + 1
-		y = fill(n, y, h.id, h.name .. (h.water and " (물속)" or ""), (per and ("시간당 %d개 · "):format(per * h.per + 0.5) or "") .. Model.Money(Model.Price(h.id) or 0), on and WHITE or GRAY, on)
+		y = fill(n, y, h.id, h.name .. (h.water and " (물속)" or ""), (per and ("시간당 %d개 · "):format(per * h.per + 0.5) or "") .. Model.Money(Model.Price(h.id) or 0), on and WHITE or GRAY, on and Model.Color(d.zone, i) or nil, on)
 	end
 	local hours = ns.db.minutes / 60
 	win.minutes:SetText(ns.db.minutes .. "분")
@@ -136,7 +143,7 @@ end
 
 -- 진행 화면
 local function drawSession()
-	local s, y = ns.char.session, -76
+	local s, zone, y = ns.char.session, Model.Zone(ns.char.session.map), -76
 	win.start:Hide(); win.advise:Hide(); win.minutes:Hide(); win.mount:Hide()
 	win.pause:Show(); win.skip:Show(); win.finish:Show(); win.bar:Show()
 	win.pause:SetText(s.done and "30분 더" or s.running and "멈춤" or "계속")
@@ -150,7 +157,7 @@ local function drawSession()
 		listed[h.id] = true
 		if got >= want then done = done + 1 end
 		n = n + 1
-		y = fill(n, y, h.id, "- " .. h.name, ("%d / %d"):format(got, want), got >= want and GREEN or WHITE)
+		y = fill(n, y, h.id, h.name, ("%d / %d"):format(got, want), got >= want and GREEN or WHITE, zone and Model.Color(zone, i))
 	end
 	-- 목표에 없던 덤(희귀 재료, 보석, 고르지 않은 약초)
 	local extra = {}
@@ -187,7 +194,10 @@ function ns.Refresh()
 	win.note:ClearAllPoints()
 	win.note:SetPoint("TOPLEFT", 12, y - 6)
 	drawClock()
-	win:SetHeight(-y + (ns.char.session and 80 or 90))
+	win.legend:ClearAllPoints()
+	win.legend:SetPoint("BOTTOMLEFT", 12, ns.char.session and 40 or 66)
+	win.legend:SetShown(n > 0)
+	win:SetHeight(-y + (ns.char.session and 96 or 106))
 end
 
 function ns.Changed()
@@ -232,7 +242,7 @@ local function drawArrow()
 		arrow.pic:Hide()
 	end
 	arrow.name:SetText(ns.ITEMS[p.i].name .. (guide.near and " — 이 근처입니다" or ""))
-	local chance = p.sure and "확인됨" or ("나올 확률 %d%%"):format(math.max(1, Model.Chance(ns.zone, p, GetTime()) * 100 + 0.5))
+	local chance = p.sure and "|cff80d95c실제로 나와 있음|r" or ("나올 확률 %d%%"):format(math.max(1, Model.Chance(ns.zone, p, GetTime()) * 100 + 0.5))
 	arrow.info:SetText(("%dm · %s\n%s"):format(guide.left or Model.Dist(me or p, p), chance,
 		guide.hostile and "|cffff6650상대 진영 마을을 지납니다|r" or guide.follow and "|cff9a9a9a지형을 따라가는 길|r" or "|cff9a9a9a직선 방향|r"))
 end
@@ -271,6 +281,8 @@ function ns.BuildWindow()
 	win.note:SetWordWrap(true)
 	win.note:SetWidth(WIDTH - 24)
 	win.note:SetSpacing(3)
+	win.legend = text(win, nil, GRAY)
+	win.legend:SetText("색 점: 나올 만한 자리  ·  아이콘: 실제로 나온 자리")
 
 	win.minutes = button(win, "", 62, function() ns.db.minutes = cycle(MINUTES, ns.db.minutes); ns.Changed() end)
 	win.mount = button(win, "", 92, function() ns.db.mount = cycle(MOUNTS, ns.db.mount)[1]; ns.Reckon() end)

@@ -2,7 +2,7 @@
 ## Title: 약초 길잡이 (ForeverHerb)
 ## Notes: 약초와 광석 자리를 지도에 표시하고, 다음에 나올 만한 자리로 실제 지형을 따라 안내합니다. 시간당 목표와 번 금액도 보여줍니다.
 ## Author: Studio Nebbiolo
-## Version: 1.0.0
+## Version: 1.1.0
 ## IconTexture: Interface\Icons\INV_Misc_Herb_14
 ## OptionalDeps: ShortestPathForever, Polestar
 ## SavedVariables: ForeverHerbDB
