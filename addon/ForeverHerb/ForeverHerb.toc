@@ -12,7 +12,6 @@
 Data.lua
 Prices.lua
 Model.lua
-Brew.lua
 Router.lua
 Core.lua
 Map.lua
