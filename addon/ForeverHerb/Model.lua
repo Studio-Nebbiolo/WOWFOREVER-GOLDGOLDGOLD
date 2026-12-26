@@ -8,6 +8,7 @@ local DETOUR = 1.2        -- 직선 거리에 곱하는 우회 비율
 local KEEP = 0.7          -- 경쟁자에게 뺏기지 않는 비율
 local AH_KEEP = 0.95      -- 경매장 수수료를 뺀 몫
 Model.AH_KEEP = AH_KEEP
+Model.BASE_SPEED = BASE_SPEED
 
 local sqrt, exp, floor, huge = math.sqrt, math.exp, math.floor, math.huge
 

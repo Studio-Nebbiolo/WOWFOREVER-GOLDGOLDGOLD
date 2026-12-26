@@ -10,7 +10,6 @@ local HERBALISM, MINING = 182, 186
 local ARRIVE = 15      -- 미터. 이 안에 들어오면 도착
 local PASS = 20        -- 지나가면서 확인했다고 보는 거리
 local DWELL = 1.5      -- 초. 도착해서 이만큼 캐지 않으면 빈 자리로 보고 다음을 가리킨다(그 뒤에 캐도 기록된다)
-local AHEAD = 90       -- 미터. 이만큼 남으면 그다음 자리와 길을 미리 찾는다
 local IDLE = 60        -- 초. 이만큼 제자리에 있으면 딴짓으로 보고 시간을 멈춘다
 local STRAY = 35       -- 길에서 이만큼 벗어나면 다시 찾는다
 
@@ -120,7 +119,7 @@ end
 ---------------------------------------------------------------------------
 
 local guide = {}
-ns.guide = guide -- { target, follow, hostile, state, idle }
+ns.guide = guide -- { target, follow, hostile, state, idle, after }
 
 --[[ 딴짓한 시간 빼기. still은 마지막으로 움직인 곳과 그 뒤로 흐른 채집 시간이다. IDLE초를 넘기면 그만큼을 채집 시간에서 빼고,
      움직이거나 캐거나 싸울 때까지 시간을 세지 않는다. 던전이나 다른 대륙에 가 있는 것도 채집을 쉬는 것으로 본다. ]]
@@ -338,6 +337,8 @@ end
      없으면 예측한 자리 가운데 하나다. 후보까지 실제로 걷는 거리를 재 보고 정한다. ]]
 local function decide(from, skip, ahead, done)
 	local s, zone, now, opt = ns.char.session, ns.zone, GetTime(), ns.Options()
+	-- 미리 정할 때는 지금 자리에 도착할 때쯤의 확률로 본다
+	if ahead then now = now + (guide.left or 0) / (Model.BASE_SPEED * opt.mount) end
 	local sure = Model.Sure(zone, s.set, from, skip)
 	local list = sure[1] and sure or Model.Candidates(zone, s.set, from, now, opt, skip)
 	if not list[1] then return done(nil) end
@@ -354,14 +355,18 @@ local function decide(from, skip, ahead, done)
 	end, ahead)
 end
 
--- 지금 자리를 다 보면 갈 곳을 미리 정해 길까지 찾아 둔다. guide.after = { p, points }
+--[[ 지금 자리로 가는 동안 그다음 자리를 정해 길까지 찾아 둔다. 도착하거나 캐면 기다리지 않고 바로 이어진다.
+     guide.after = { p, points, follow, at(찾기 시작한 때) } ]]
 local function lookAhead()
-	local here, mine, after = guide.target, turn, {}
+	local here, mine, after = guide.target, turn, { at = GetTime() }
 	guide.after = after
 	decide(here, here, true, function(p)
 		if not p or mine ~= turn or guide.after ~= after then return end
 		Router.Path(ns.zone, here, p, function(points)
-			if mine == turn and guide.after == after then after.p, after.points = p, points end
+			if mine == turn and guide.after == after then 
+				after.p, after.points, after.follow = p, points, points and Router.Follow.New(points)
+				guide.version = guide.version + 1
+			end
 		end, true)
 	end)
 end
@@ -445,7 +450,11 @@ local function tick(dt)
 	guide.left = left
 	-- 바위에 걸친 자리는 길의 끝이 조금 못 미치므로, 길을 다 걸었으면 도착으로 친다
 	local here = d < ARRIVE or guide.follow and left < 5 and d < 32
-	if not guide.after and left < AHEAD then lookAhead() end
+	-- 미리 정한 자리를 그사이 지나쳐 비었거나 답이 오지 않으면 다시 찾는다
+	local after = guide.after
+	if after and (after.p and (after.p.seen or 0) > after.at or not after.p and now - after.at > 15) then guide.after, after = nil, nil end
+	-- 지금 갈 길을 먼저 찾고 나서 시작한다
+	if not after and (guide.follow or now - (guide.asked or 0) > 3) then lookAhead() end
 	if here then
 		guide.near = true
 		guide.dwell = busy and 0 or (guide.dwell or 0) + dt

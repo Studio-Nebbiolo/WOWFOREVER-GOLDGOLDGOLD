@@ -3,6 +3,7 @@ local _, ns = ...
 local Model, guide = ns.Model, ns.guide
 
 local RING = "Interface\\AddOns\\ForeverHerb\\ring"
+local NOW, THEN = { 1, 0.82, 0.2, 0.9 }, { 0.7, 0.85, 1, 0.6 } -- 지금 가는 길은 금색, 그다음 길은 옅은 하늘색
 local LINE = 3 -- 화면에서 보이는 굵기
 local DISC = "Interface\\CharacterFrame\\TempPortraitAlphaMask" -- 게임에 있는 둥근 그림
 ns.DISC = DISC
@@ -24,7 +25,7 @@ local function alpha(zone, p, now)
 	return 0.2 + 0.8 * math.min(1, (now - p.seen) / ns.ITEMS[p.i].respawn)
 end
 
---[[ 자리 표시. 나올 만한 자리는 종류별 색 점으로, 확인된 자리는 금색 테두리의 아이콘으로 그려
+--[[ 세계 지도의 자리 표시. 나올 만한 자리는 종류별 색 점으로, 확인된 자리는 금색 테두리의 아이콘으로 그려
      게임이 미니맵에 띄우는 실제 약초와 헷갈리지 않게 한다. size는 점의 지름 ]]
 local function marker(parent)
 	local back, front = parent:CreateTexture(nil, "ARTWORK", nil, 1), parent:CreateTexture(nil, "ARTWORK", nil, 2)
@@ -84,16 +85,20 @@ function ns.InstallMap()
 	o:SetFrameLevel(levels and levels.GetValidFrameLevel and levels:GetValidFrameLevel("PIN_FRAME_LEVEL_AREA_POI") or canvas:GetFrameLevel() + 10)
 
 	local pins = pool(function() return marker(o) end)
-	local lines = pool(function() local l = o:CreateLine(nil, "BORDER"); l:SetColorTexture(1, 0.82, 0.2, 0.9); return l end)
-	local ring = o:CreateTexture(nil, "OVERLAY")
-	ring:SetTexture(RING)
-	ring:SetVertexColor(1, 0.82, 0.2)
+	local lines = pool(function() return o:CreateLine(nil, "BORDER") end)
+	local function newRing(color)
+		local t = o:CreateTexture(nil, "OVERLAY")
+		t:SetTexture(RING)
+		t:SetVertexColor(color[1], color[2], color[3])
+		return t
+	end
+	local ring, ring2 = newRing(NOW), newRing(THEN)
 
 	local function draw(map)
 		local zone = ns.db.pins ~= false and Model.Zone(map)
 		local w, h = canvas:GetWidth(), canvas:GetHeight()
 		local scale = canvas:GetEffectiveScale() / UIParent:GetEffectiveScale()
-		pins.Reset(); lines.Reset(); ring:Hide()
+		pins.Reset(); lines.Reset(); ring:Hide(); ring2:Hide()
 		if zone then
 			local set, now = shownSet(map, zone), GetTime()
 			for _, p in ipairs(zone.pins) do
@@ -103,22 +108,33 @@ function ns.InstallMap()
 			end
 			if zone == ns.zone and guide.target then
 				local me, at = ns.Me(), guide.target
-				ring:SetSize(26 / scale, 26 / scale)
-				ring:ClearAllPoints()
-				ring:SetPoint("CENTER", o, "TOPLEFT", at.x * w, -at.y * h)
-				ring:Show()
-				local path = guide.follow and guide.follow.points or me and me.c == zone.cont and { me, at } or {}
-				local x0, y0
-				for k = guide.follow and guide.follow.at or 1, #path do
-					local x, y = Model.ToMap(map, path[k].n, path[k].w)
-					if x0 then
-						local l = lines.Get()
-						l:SetThickness(LINE / scale)
-						l:SetStartPoint("TOPLEFT", o, x0 * w, -y0 * h)
-						l:SetEndPoint("TOPLEFT", o, x * w, -y * h)
-					end
-					x0, y0 = x, y
+				local function circle(t, p, size)
+					t:SetSize(size / scale, size / scale)
+					t:ClearAllPoints()
+					t:SetPoint("CENTER", o, "TOPLEFT", p.x * w, -p.y * h)
+					t:Show()
 				end
+				local function route(path, first, color, thick)
+					local x0, y0
+					for k = first, #path do
+						local x, y = Model.ToMap(map, path[k].n, path[k].w)
+						if x0 then
+							local l = lines.Get()
+							l:SetColorTexture(unpack(color))
+							l:SetThickness(thick / scale)
+							l:SetStartPoint("TOPLEFT", o, x0 * w, -y0 * h)
+							l:SetEndPoint("TOPLEFT", o, x * w, -y * h)
+						end
+						x0, y0 = x, y
+					end
+				end
+				local after = guide.after
+				if after and after.p then
+					circle(ring2, after.p, 20)
+					route(after.points or { at, after.p }, 1, THEN, LINE - 1)
+				end
+				circle(ring, at, 26)
+				route(guide.follow and guide.follow.points or me and me.c == zone.cont and { me, at } or {}, guide.follow and guide.follow.at or 1, NOW, LINE)
 			end
 		end
 		pins.Trim(); lines.Trim()
@@ -151,13 +167,24 @@ end
 local m = CreateFrame("Frame", nil, Minimap)
 m:SetAllPoints(Minimap)
 m:SetFrameLevel(Minimap:GetFrameLevel() + 3)
-local dots = pool(function() return marker(m) end)
-local trail = pool(function() local l = m:CreateLine(nil, "BORDER"); l:SetColorTexture(1, 0.82, 0.2, 0.9); l:SetThickness(2); return l end)
-local goal = m:CreateTexture(nil, "OVERLAY")
-goal:SetTexture(RING)
-goal:SetVertexColor(1, 0.82, 0.2)
-goal:SetSize(20, 20)
-goal:Hide()
+--[[ 미니맵의 자리는 속이 빈 도넛이다. 약초 찾기로 뜬 진짜 아이콘은 게임이 이 아래에 그리므로 가운데로 들여다보인다.
+     나올 만한 자리는 종류별 색, 확인된 자리는 조금 큰 금색 ]]
+local DONUT, FOUND = 20, 25
+local dots = pool(function()
+	local t = m:CreateTexture(nil, "ARTWORK")
+	t:SetTexture(RING)
+	return t
+end)
+local trail = pool(function() return m:CreateLine(nil, "BORDER") end)
+local function goalRing(color, size)
+	local t = m:CreateTexture(nil, "OVERLAY")
+	t:SetTexture(RING)
+	t:SetVertexColor(color[1], color[2], color[3])
+	t:SetSize(size, size)
+	t:Hide()
+	return t
+end
+local goal, goal2 = goalRing(NOW, 30), goalRing(THEN, 26)
 
 local function heading()
 	local f = C_CVar.GetCVar("rotateMinimap") == "1" and GetPlayerFacing() or 0
@@ -167,7 +194,7 @@ end
 local function drawMinimap()
 	local s, zone = ns.char and ns.char.session, ns.zone
 	local me = s and s.running and zone and ns.Me()
-	dots.Reset(); trail.Reset(); goal:Hide()
+	dots.Reset(); trail.Reset(); goal:Hide(); goal2:Hide()
 	if me and me.c == zone.cont then
 		local r, half, now = C_Minimap.GetViewRadius(), Minimap:GetWidth() / 2, GetTime()
 		local c, n = heading()
@@ -187,38 +214,91 @@ local function drawMinimap()
 			end
 			return x * half, y * half
 		end
-		-- 나에게서 다음 자리까지의 길. 테두리를 벗어나는 데서 끊는다
-		if guide.target then
-			local path, x0, y0 = guide.follow and guide.follow.points or { me, guide.target }, 0, 0
-			for k = guide.follow and guide.follow.at + 1 or 2, #path do
-				local x, y = at(path[k])
-				local out = x * x + y * y > EDGE * EDGE
-				if out then
-					-- 선분이 테두리 원과 만나는 점
-					local ax, ay = x - x0, y - y0
-					local A, B, C = ax * ax + ay * ay, x0 * ax + y0 * ay, x0 * x0 + y0 * y0 - EDGE * EDGE
-					local t = (-B + math.sqrt(math.max(0, B * B - A * C))) / A
-					x, y = x0 + ax * t, y0 + ay * t
+		local target, after = guide.target, guide.after
+		-- 도넛 안의 진짜 아이콘을 덮지 않도록 자리 둘레에는 선을 긋지 않는다
+		local holes = {}
+		for _, p in ipairs({ target, target and after and after.p }) do holes[#holes + 1] = { at(p) } end
+		local HOLE = DONUT / 2 / half
+		local function line(x0, y0, ax, ay, t1, t2, color, thick, k)
+			for i = k, #holes do
+				local hx, hy = x0 - holes[i][1], y0 - holes[i][2]
+				local A, B, C = ax * ax + ay * ay, hx * ax + hy * ay, hx * hx + hy * hy - HOLE * HOLE
+				local D = B * B - A * C
+				if D > 0 then
+					local root = math.sqrt(D)
+					local h1, h2 = (-B - root) / A, (-B + root) / A
+					if h1 < t2 and h2 > t1 then
+						if h1 > t1 then line(x0, y0, ax, ay, t1, h1, color, thick, i + 1) end
+						if h2 < t2 then line(x0, y0, ax, ay, h2, t2, color, thick, i + 1) end
+						return
+					end
 				end
-				local l = trail.Get()
-				l:SetStartPoint("CENTER", m, x0 * half, y0 * half)
-				l:SetEndPoint("CENTER", m, x * half, y * half)
+			end
+			local l = trail.Get()
+			l:SetColorTexture(unpack(color))
+			l:SetThickness(thick)
+			l:SetStartPoint("CENTER", m, (x0 + ax * t1) * half, (y0 + ay * t1) * half)
+			l:SetEndPoint("CENTER", m, (x0 + ax * t2) * half, (y0 + ay * t2) * half)
+		end
+		-- 길에서 미니맵 원 안에 드는 부분만 그린다. (x0, y0)은 출발점
+		local function route(x0, y0, path, first, color, thick)
+			for k = first, #path do
+				local x, y = at(path[k])
+				local ax, ay = x - x0, y - y0
+				local A, B, C = ax * ax + ay * ay, x0 * ax + y0 * ay, x0 * x0 + y0 * y0 - EDGE * EDGE
+				local D = B * B - A * C
+				if A > 0 and D > 0 then
+					-- 선분이 원 안에 있는 구간 t1..t2
+					local root = math.sqrt(D)
+					local t1, t2 = math.max(0, (-B - root) / A), math.min(1, (-B + root) / A)
+					if t1 < t2 then line(x0, y0, ax, ay, t1, t2, color, thick, 1) end
+				end
 				x0, y0 = x, y
-				if out then break end
 			end
 		end
+		if target and after and after.p then
+			local path = after.points or { target, after.p }
+			local x, y = at(path[1])
+			route(x, y, path, 2, THEN, 1.5)
+		end
+		if target then
+			local follow = guide.follow
+			route(0, 0, follow and follow.points or { target }, follow and follow.at + 1 or 1, NOW, 2)
+		end
+		-- 확인된 자리와 안내하는 자리를 먼저 놓고, 이미 놓은 도넛과 거의 겹치는 예상 자리는 생략한다
+		local placed = {}
+		local function donut(p, always)
+			local x, y = spot(p)
+			if not x then return end
+			for _, q in ipairs(always and {} or placed) do
+				if (q[1] - x) ^ 2 + (q[2] - y) ^ 2 < 64 then return end
+			end
+			placed[#placed + 1] = { x, y }
+			local t, c, size = dots.Get(), p.sure and NOW or Model.Color(zone, p.i), p.sure and FOUND or DONUT
+			t:SetVertexColor(c[1], c[2], c[3])
+			t:SetSize(size, size)
+			t:SetAlpha(0.9 * alpha(zone, p, now))
+			t:ClearAllPoints()
+			t:SetPoint("CENTER", m, "CENTER", x, y)
+		end
+		local rest, second = {}, target and after and after.p
+		if target then donut(target, true) end
+		if second then donut(second, true) end
 		for _, p in ipairs(zone.pins) do
-			if s.set[p.i] and (p.sure or not p.temp) and math.abs(p.n - me.n) < r and math.abs(p.w - me.w) < r then
-				local x, y = spot(p)
-				if x then dots.Get():Set(zone, p, 7, 0.9 * alpha(zone, p, now), x, y, "CENTER") end
+			if s.set[p.i] and (p.sure or not p.temp) and p ~= target and p ~= second and math.abs(p.n - me.n) < r and math.abs(p.w - me.w) < r then
+				if p.sure then donut(p, true) else rest[#rest + 1] = p end
 			end
 		end
-		if guide.target then
-			local x, y = spot(guide.target, true)
-			goal:ClearAllPoints()
-			goal:SetPoint("CENTER", m, "CENTER", x, y)
-			goal:Show()
+		for _, p in ipairs(rest) do donut(p) end
+		local function circle(t, p, clamp)
+			local x, y = spot(p, clamp)
+			if not x then return end
+			t:ClearAllPoints()
+			t:SetPoint("CENTER", m, "CENTER", x, y)
+			t:Show()
 		end
+		if target then circle(goal, target, true) end
+		if target and after and after.p then circle(goal2, after.p) end
 	end
 	dots.Trim(); trail.Trim()
 end

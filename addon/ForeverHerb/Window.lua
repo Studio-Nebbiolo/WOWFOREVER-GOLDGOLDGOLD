@@ -181,6 +181,15 @@ local function nextLine(s)
 		p.sure and " · |cff80d95c실제로 나와 있음|r" or (" · 나올 확률 %d%%"):format(math.max(1, Model.Chance(ns.zone, p, GetTime()) * 100 + 0.5)), guide.hostile and "\n|cffff6650상대 진영 마을을 지나는 길|r" or "")
 end
 
+-- 미리 찾아 둔 그다음 자리 한 줄
+local function afterLine(s)
+	if not s.running or guide.idle or guide.state or not guide.target then return nil end
+	local a = guide.after
+	if not a or not a.p then return "|cff9a9a9a그다음: 찾는 중…|r" end
+	return ("|cff9a9a9a그다음:|r |cffb3d9ff%s|r |cff9a9a9a%dm|r%s"):format(ns.ITEMS[a.p.i].name, a.follow and a.follow.left[1] or Model.Dist(guide.target, a.p),
+		a.p.sure and " |cff9a9a9a·|r |cff80d95c실제로 나와 있음|r" or "")
+end
+
 -- 0.5초마다 바뀌는 글자
 local function drawClock()
 	local s = ns.char.session
@@ -188,7 +197,9 @@ local function drawClock()
 	local earned = ns.Earned()
 	win.sub:SetText(("%s / %s  ·  %s%s"):format(clock(s.elapsed), clock(s.seconds), win.done or "", s.done and "  ·  끝" or not s.running and "  ·  멈춤" or guide.idle and "  ·  |cffffd133자동 멈춤|r" or ""))
 	win.bar:SetValue(s.elapsed / s.seconds)
-	local lines = { nextLine(s), ("번 금액 |cffffd133%s|r / 목표 %s"):format(Model.Money(earned), Model.Money(s.goalGold)) }
+	local lines = { nextLine(s) }
+	lines[#lines + 1] = afterLine(s)
+	lines[#lines + 1] = ("번 금액 |cffffd133%s|r / 목표 %s"):format(Model.Money(earned), Model.Money(s.goalGold))
 	-- 처음 몇 분은 속도가 크게 흔들리므로 3분부터 보여 준다
 	if s.elapsed >= 180 then
 		local pace, want = earned / s.elapsed * 3600, s.goalGold / s.seconds * 3600
@@ -196,7 +207,7 @@ local function drawClock()
 	end
 	win.note:SetText(table.concat(lines, "\n"))
 	-- 상대 진영 마을 경고가 붙으면 한 줄 늘린다
-	win:SetHeight(win.list + (s.running and guide.target and not guide.idle and not guide.state and guide.hostile and 130 or 114))
+	win:SetHeight(win.list + (s.running and guide.target and not guide.idle and not guide.state and guide.hostile and 146 or 130))
 end
 
 function ns.Refresh()
@@ -262,7 +273,7 @@ function ns.BuildWindow()
 	win.note:SetWidth(WIDTH - 24)
 	win.note:SetSpacing(3)
 	win.legend = text(win, nil, GRAY)
-	win.legend:SetText("색 점: 나올 만한 자리  ·  아이콘: 실제로 나온 자리")
+	win.legend:SetText("색 점·도넛: 나올 만한 자리  ·  금색: 실제로 나옴")
 
 	win.minutes = button(win, "", 62, function() ns.db.minutes = cycle(MINUTES, ns.db.minutes); ns.Changed() end)
 	win.mount = button(win, "", 92, function() ns.db.mount = cycle(MOUNTS, ns.db.mount)[1]; ns.Reckon() end)
