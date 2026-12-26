@@ -288,6 +288,38 @@ local function lootOf(msg)
 	end
 end
 
+--[[ 자리별 기록. 캐릭터 모두가 함께 쌓는다. ns.db.spots["아이템:x:y"] = { 캔 횟수, 얻은 개수, 비어 있던 횟수, 마지막으로 캔 시각 } ]]
+local function spotKey(p) return ("%d:%d:%d"):format(ns.ITEMS[p.i].id, p.x * 10000 + 0.5, p.y * 10000 + 0.5) end
+
+function ns.Record(p) return not p.temp and ns.db.spots[spotKey(p)] or nil end
+
+local function record(p)
+	local key = spotKey(p)
+	ns.db.spots[key] = ns.db.spots[key] or { 0, 0, 0, 0 }
+	return ns.db.spots[key]
+end
+
+-- 들렀는데 비어 있었다. 2분 안에 다시 지나는 것은 한 번으로 친다.
+local function empty(p, now)
+	if not p.temp and (not p.seen or now - p.seen > 120) then
+		local r = record(p)
+		r[3], p.blank = r[3] + 1, now
+	end
+	p.seen, p.sure = now, nil
+end
+
+-- n개를 캤다. again이면 같은 광맥을 이어 캔 것이다.
+local function gathered(p, n, now, again)
+	if not p.temp then
+		local r = record(p)
+		-- 지나치면서 비었다고 적은 자리에서 곧바로 캤으면 그 기록은 잘못이다
+		if p.blank and now - p.blank < 120 and r[3] > 0 then r[3] = r[3] - 1 end
+		if not again then r[1] = r[1] + 1 end
+		r[2], r[4] = r[2] + n, time()
+	end
+	p.blank, p.seen, p.sure = nil, now, nil
+end
+
 -- 전리품 창을 열어 얻은 것만 센다. 우편이나 거래로 받은 약초는 세지 않는다.
 local looting, lootUntil, fresh = false, 0, false
 local function onLootOpen()
@@ -299,25 +331,34 @@ local function onLootClose()
 end
 
 local function onLoot(msg)
-	local s = ns.char.session
-	if not s or not s.running or secret(msg) or GetTime() > lootUntil then return end
+	if secret(msg) or GetTime() > lootUntil then return end
 	local id, n = lootOf(msg)
 	if not id or not ns.NAMES[id] then return end
-	s.counts[id] = (s.counts[id] or 0) + n
+	local s = ns.char.session
+	if s and not s.running then s = nil end
+	if s then s.counts[id] = (s.counts[id] or 0) + n end
 	local i = itemIndex(id)
 	if i then
-		if fresh then fresh = false; s.picks = s.picks + 1 end
-		local me = ns.Me()
-		local p = me and ns.zone and me.c == ns.zone.cont and Model.Nearest(ns.zone, me, 40, i)
+		local first, me, now = fresh, ns.Me(), GetTime()
+		fresh = false
+		if first and s then s.picks = s.picks + 1 end
+		local p = me and s and ns.zone and me.c == ns.zone.cont and Model.Nearest(ns.zone, me, 40, i)
+		if not p and me then
+			-- 채집을 시작하지 않았거나 안내하는 구역 밖이어도 자리별 기록은 남긴다
+			local map = Model.ZoneMap(C_Map.GetBestMapForUnit("player"))
+			local zone = map and Model.Zone(Model.Part(map, me))
+			p = zone and me.c == zone.cont and Model.Nearest(zone, me, 40, i)
+		end
 		if p then
-			p.seen, p.sure = GetTime(), nil
-			if p == guide.target then
+			gathered(p, n, now, p.last and now - p.last < 30)
+			p.last = now
+			if s and p == guide.target then
 				-- 광맥은 여러 번 캐므로, 더 캐지 않고 잠시 지나면 다음 자리로 넘어간다
 				if ns.ITEMS[i].kind == "ore" then guide.near, guide.dwell = true, 0 else choose(me, p) end
 			end
 		end
 	end
-	ns.Changed()
+	if s then ns.Changed() end
 end
 
 ---------------------------------------------------------------------------
@@ -419,7 +460,7 @@ end
 function ns.Skip()
 	local s, p = ns.char.session, guide.target
 	if not s or not s.running or not p then return end
-	p.seen, p.sure = GetTime(), nil
+	empty(p, GetTime())
 	local me = ns.Me()
 	if not me or me.c ~= ns.zone.cont then return end
 	local ready = guide.after
@@ -464,7 +505,7 @@ local function tick(dt)
 		for _, p in ipairs(zone.pins) do
 			-- 확인한 지 5분이 지나면 누가 캐 갔을 수 있으므로 예상 자리로 되돌린다
 			if p.sure and now - p.sure > 300 and p ~= guide.target then p.sure = nil end
-			if s.set[p.i] and p ~= guide.target and not p.sure and Model.Dist(me, p) < PASS then p.seen = now end
+			if s.set[p.i] and p ~= guide.target and not p.sure and Model.Dist(me, p) < PASS then empty(p, now) end
 		end
 	end
 	local p = guide.target
@@ -488,7 +529,7 @@ local function tick(dt)
 		guide.dwell = busy and 0 or (guide.dwell or 0) + dt
 	end
 	if not busy and guide.near and ((guide.dwell or 0) >= DWELL or d > ARRIVE + 25) then
-		p.seen, p.sure = now, nil
+		empty(p, now)
 		return choose(me, p)
 	end
 	if off and off > STRAY and now - (guide.asked or 0) > 3 then askPath(me) end
@@ -509,6 +550,7 @@ function on.ADDON_LOADED(name)
 		ForeverHerbCharDB = ForeverHerbCharDB or {}
 		ns.db, ns.char = ForeverHerbDB, ForeverHerbCharDB
 		ns.db.minutes = ns.db.minutes or 60
+		ns.db.spots = ns.db.spots or {}
 		ns.char.picked = ns.char.picked or {}
 	elseif name == "Blizzard_WorldMap" and ns.db then
 		ns.InstallMap()

@@ -72,6 +72,44 @@ local function shownSet(map, zone)
 end
 
 ---------------------------------------------------------------------------
+-- 자리 툴팁: 자리 표시에 마우스를 올리면 그 자리에서 캔 기록을 보여 준다
+---------------------------------------------------------------------------
+
+local tip = CreateFrame("GameTooltip", "ForeverHerbTooltip", UIParent, "GameTooltipTemplate")
+
+local function ago(at)
+	local m = math.max(0, math.floor((time() - at) / 60))
+	return m < 1 and "방금" or m < 60 and m .. "분 전" or m < 1440 and math.floor(m / 60) .. "시간 전" or math.floor(m / 1440) .. "일 전"
+end
+
+-- near: { { 자리, 구역, 화면 거리 }, … }. 가까운 것부터 세 곳까지. 없으면 감춘다.
+local function showTip(owner, anchor, near)
+	if not near[1] then
+		if tip.owner == owner then tip.owner = nil; tip:Hide() end
+		return
+	end
+	table.sort(near, function(a, b) return a[3] < b[3] end)
+	tip.owner = owner
+	tip:SetOwner(owner, anchor)
+	for k = 1, math.min(3, #near) do
+		local p, zone = near[k][1], near[k][2]
+		local r, c = ns.Record(p), Model.Color(zone, p.i)
+		if k > 1 then tip:AddLine(" ") end
+		tip:AddDoubleLine(("|T%s:16|t %s"):format(icon(p.i), ns.ITEMS[p.i].name), p.sure and "실제로 나와 있음" or
+			("나올 확률 %d%%"):format(math.max(1, Model.Chance(zone, p, GetTime()) * 100 + 0.5)), c[1], c[2], c[3], 1, 0.82, 0.2)
+		if r and r[1] > 0 then
+			tip:AddLine(("%d번 와서 %d번 캠, 모두 %d개"):format(r[1] + r[3], r[1], r[2]), 1, 1, 1)
+			tip:AddLine("마지막으로 캔 때: " .. ago(r[4]), 0.6, 0.6, 0.6)
+		elseif r and r[3] > 0 then
+			tip:AddLine(("%d번 왔지만 비어 있었음"):format(r[3]), 1, 1, 1)
+		else
+			tip:AddLine("아직 캔 기록이 없습니다", 0.6, 0.6, 0.6)
+		end
+	end
+	tip:Show()
+end
+
+---------------------------------------------------------------------------
 -- 세계 지도
 ---------------------------------------------------------------------------
 
@@ -94,7 +132,9 @@ function ns.InstallMap()
 	end
 	local ring, ring2 = newRing(NOW), newRing(THEN)
 
+	local shown = {} -- 지금 그려 둔 자리 { 자리, 구역 }
 	local function draw(map)
+		shown = {}
 		local w, h = canvas:GetWidth(), canvas:GetHeight()
 		local scale = canvas:GetEffectiveScale() / UIParent:GetEffectiveScale()
 		pins.Reset(); lines.Reset(); ring:Hide(); ring2:Hide()
@@ -106,6 +146,7 @@ function ns.InstallMap()
 			for _, p in ipairs(zone.pins) do
 				if set[p.i] and (p.sure or not p.temp) then
 					pins.Get():Set(zone, p, 10 / scale, alpha(zone, p, now), p.x * w, -p.y * h, "TOPLEFT")
+					shown[#shown + 1] = { p, zone }
 				end
 			end
 			if zone == ns.zone and guide.target then
@@ -152,7 +193,20 @@ function ns.InstallMap()
 		-- 지도, 확대, 길이 바뀌었을 때와 1초마다(흐림 정도) 다시 그린다
 		local key = table.concat({ map, canvas:GetWidth(), canvas:GetEffectiveScale(), guide.version or 0, ns.revision or 0, math.floor(GetTime()) }, ":")
 		if key ~= last then last = key; draw(map) end
+		local near = {}
+		if (WorldMapFrame.ScrollContainer or WorldMapFrame):IsMouseOver() then
+			local cx, cy = GetCursorPosition()
+			local scale, left, top = canvas:GetEffectiveScale(), canvas:GetLeft(), canvas:GetTop()
+			local reach = 9 * UIParent:GetEffectiveScale()
+			for _, e in ipairs(shown) do
+				local dx, dy = (left + e[1].x * canvas:GetWidth()) * scale - cx, (top - e[1].y * canvas:GetHeight()) * scale - cy
+				local d = math.sqrt(dx * dx + dy * dy)
+				if d < reach then near[#near + 1] = { e[1], e[2], d } end
+			end
+		end
+		showTip(o, "ANCHOR_CURSOR_RIGHT", near)
 	end)
+	o:SetScript("OnHide", function() showTip(o, nil, {}) end)
 
 	local b = CreateFrame("Button", nil, WorldMapFrame, "UIPanelButtonTemplate")
 	b:SetSize(110, 22)
@@ -193,10 +247,12 @@ local function heading()
 	return math.cos(f), math.sin(f)
 end
 
+local over = {} -- 지금 그려 둔 도넛 { 자리, 구역, x, y }
 local function drawMinimap()
 	local s, zone = ns.char and ns.char.session, ns.zone
 	local me = s and s.running and zone and ns.Me()
 	dots.Reset(); trail.Reset(); goal:Hide(); goal2:Hide()
+	over = {}
 	if me and me.c == zone.cont then
 		local r, half, now = C_Minimap.GetViewRadius(), Minimap:GetWidth() / 2, GetTime()
 		local c, n = heading()
@@ -276,6 +332,7 @@ local function drawMinimap()
 				if (q[1] - x) ^ 2 + (q[2] - y) ^ 2 < 64 then return end
 			end
 			placed[#placed + 1] = { x, y }
+			over[#over + 1] = { p, zone, x, y }
 			local t, c, size = dots.Get(), p.sure and NOW or Model.Color(zone, p.i), p.sure and FOUND or DONUT
 			t:SetVertexColor(c[1], c[2], c[3])
 			t:SetSize(size, size)
@@ -344,12 +401,30 @@ local function lookAtWorld(set, me)
 	end
 end
 
+-- 미니맵의 도넛 위에 마우스가 있으면 그 자리의 기록. 게임의 툴팁은 마우스 옆에 뜨므로 이것은 미니맵 왼쪽에 띄운다.
+local function hoverMinimap()
+	local near = {}
+	if #over > 0 and Minimap:IsMouseOver() then
+		local cx, cy = GetCursorPosition()
+		local mx, my = Minimap:GetCenter()
+		local scale = Minimap:GetEffectiveScale()
+		for _, e in ipairs(over) do
+			local dx, dy = cx / scale - mx - e[3], cy / scale - my - e[4]
+			local d = math.sqrt(dx * dx + dy * dy)
+			if d < DONUT / 2 then near[#near + 1] = { e[1], e[2], d } end
+		end
+	end
+	showTip(m, "ANCHOR_LEFT", near)
+end
+
+m:SetScript("OnHide", function() showTip(m, nil, {}) end)
 local wait, slow = 0, 0
 m:SetScript("OnUpdate", function(_, dt)
 	wait, slow = wait + dt, slow + dt
 	if wait < 0.05 then return end
 	wait = 0
 	drawMinimap()
+	hoverMinimap()
 	local s = ns.char and ns.char.session
 	if not s or not s.running or not ns.zone then return end
 	-- 미니맵은 마우스로 쓱 훑어도 놓치지 않게 자주 본다
