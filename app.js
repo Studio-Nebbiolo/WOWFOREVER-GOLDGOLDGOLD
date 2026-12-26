@@ -73,12 +73,42 @@
   const item = (id, text) => el('span', { className: 'it' }, icon(id), text);
   // 표의 제작품 칸: 이름(Wowhead 한국어 페이지로 연결)과 효과
   const REAGENTS = new Set(Object.values(window.MADE).flatMap((rows) => rows.flatMap((r) => r[2].map((x) => x[0])))); // 다른 제작에 쓰이는 것
-  // 1개당 값. 지금 최저가를 크게, 7일 중간값을 옆에 적는다. 계산에 쓰는 판매가 기준과 상관없이 늘 같은 값이다.
+  // 1개당 값. 지금 최저가를 크게, 7일 최저가와 중간값을 옆에 적는다. 계산에 쓰는 판매가 기준과 상관없이 늘 같은 값이다.
   const unitPrice = (id) => {
-    const p = state.prices[id];
-    return el('div', { className: 'px' }, '1개당 ', p?.quantity && p.minBuyout ? el('span', { className: 'gold', textContent: money(p.minBuyout) }) : '지금 매물 없음',
-      p?.median7d ? el('span', { className: 'dim' }, '평소 ', el('span', { textContent: money(p.median7d) })) : null);
+    const p = state.prices[id], w = weekOf(id), tag = (k, v) => el('span', { className: 'dim' }, `${k} `, el('b', { textContent: money(v) }));
+    return el('div', { className: 'px' }, el('span', {}, '1개당 지금 ', p?.quantity && p.minBuyout ? el('span', { className: 'gold', textContent: money(p.minBuyout) }) : '매물 없음'),
+      p?.low7 ? tag('7일 최저', p.low7) : null, p?.median7d ? tag('평소', p.median7d) : null, w ? spark(w) : null, w?.demand ? demand(w) : null);
   };
+  // 지난 24시간에 빠진 매물로 어림한 판매량과 수요
+  const DEMAND = { 많음: 'hi', 보통: 'mid', 적음: 'lo' };
+  const demand = (w) => el('span', { className: 'dm' }, el('b', { className: DEMAND[w.demand], textContent: `수요 ${w.demand}` }), ` 24시간 판매 추정 ${w.sold.toLocaleString()}개 이하`);
+  // 7일 동안의 최저가를 기록한 때마다 한 점으로 이은 선. 바닥은 0이고, 매물이 없던 때는 선을 끊는다.
+  function line({ series, high }, W, H) {
+    const from = series[0][0], span = series.at(-1)[0] - from || 1, x = (i) => +(2 + ((series[i][0] - from) / span) * (W - 4)).toFixed(1), y = (v) => +(H - 2 - (v / high) * (H - 5)).toFixed(1);
+    let d = '', on = false;
+    series.forEach(([, v], i) => { if (v != null) d += `${on ? 'L' : 'M'}${x(i)} ${y(v)}${on ? '' : 'h.1'}`; on = v != null; });
+    const last = series.findLastIndex(([, v]) => v != null);
+    return { x, y, d, dot: [x(last), y(series[last][1])] };
+  }
+  const spark = (w) => {
+    const g = line(w, 84, 22), e = el('span', { className: 'spark', title: '최근 7일 최저가 흐름' });
+    e.innerHTML = `<svg viewBox="0 0 84 22" width="84" height="22" role="img" aria-label="최근 7일 최저가 흐름. 가장 쌀 때 ${money(w.low)}, 가장 비쌀 때 ${money(w.high)}"><path d="${g.d}"/><circle cx="${g.dot[0]}" cy="${g.dot[1]}" r="2.5"/></svg>`;
+    return e;
+  };
+  // 툴팁 안의 7일 시세: 흐름, 날마다의 최저가, 매물 변화
+  function weekBox(id) {
+    const w = weekOf(id);
+    if (!w) return null;
+    const W = 300, H = 64, g = line(w, W, H), kst = (t) => new Date(t + 9 * 36e5), days = new Map();
+    w.series.forEach(([t, v], i) => { const d = kst(t), k = `${d.getUTCMonth() + 1}/${d.getUTCDate()}`, was = days.get(k) || { i, v: null }; if (v != null) was.v = Math.min(was.v ?? Infinity, v); days.set(k, was); });
+    const chart = el('div', { className: 'wk-line' }), at = kst(w.lowAt);
+    chart.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="최근 7일 최저가 흐름">${[...days.values()].slice(1).map(({ i }) => `<line x1="${g.x(i)}" x2="${g.x(i)}" y1="0" y2="${H}"/>`).join('')}<path d="${g.d}"/><circle cx="${g.dot[0]}" cy="${g.dot[1]}" r="4"/></svg>`;
+    const p = state.prices[id];
+    return el('div', { className: 'wk' }, el('div', { className: 'src-h', textContent: '최근 7일 최저가' }), chart,
+      el('div', { className: 'wk-days' }, ...[...days].slice(-7).map(([k, { v }]) => el('span', {}, el('small', { textContent: k }), el('b', { textContent: v == null ? '-' : money(v) })))),
+      el('div', { className: 'dim' }, `가장 쌌던 때 ${money(w.low)} (${at.getUTCMonth() + 1}/${at.getUTCDate()} ${at.getUTCHours()}시), 가장 비쌌던 때 ${money(w.high)}`),
+      w.demand ? el('div', { className: 'dim' }, `매물은 하루 전 ${w.was.toLocaleString()}개, 지금 ${(p?.quantity ?? 0).toLocaleString()}개`) : null);
+  }
   const product = (id, name) => [
     el('a', { className: 'it', href: `https://www.wowhead.com/forever/ko/item=${id}`, target: '_blank', rel: 'noopener' }, icon(id), name),
     unitPrice(id),
@@ -113,6 +143,39 @@
   const market = () => `forever.pvp.${state.faction}.${state.region}`;
   const regionName = () => REGIONS[state.region];
   const mine = () => (state.mine[house()] ??= {});
+  // 최근 7일 기록(한국만). 다 받으면 7일 최저가를 붙이고, 7일 중간값도 스캔이 드문 AHledger 값 대신 이 기록으로 바꾼다.
+  const week = window.WeekHistory(Object.keys(window.HERB_ICONS), () => {
+    drawWeek();
+    if (week.state.version === weekSeen || state.region !== 'kr' || !state.asOf) return;
+    weekSeen = week.state.version; attachWeek(state.prices, state.faction); update();
+  });
+  let weekSeen = 0;
+  const weekOf = (id, side = state.faction) => (state.region === 'kr' ? week.stat(side, id) : undefined);
+  function attachWeek(prices, side) {
+    if (state.region !== 'kr' || !week.state.version) return;
+    for (const id in prices) {
+      const w = weekOf(id, side), p = prices[id];
+      if (w) { p.low7 = Math.min(w.low, p.quantity && p.minBuyout || Infinity); p.median7d = w.mid; }
+    }
+  }
+  const PLAN = { week: 'median7d', low: 'low7', now: 'minBuyout' }; // 전략 단추마다 쓰는 판매가 기준
+  const weekBasis = () => ($('basis').value === 'low7' ? 'low7' : 'median7d');
+  const SAY = {
+    median7d: '최근 7일의 중간값과 지금 최저가 중 낮은 값에 판다고 봅니다.',
+    low7: '최근 7일에 가장 쌌던 값에 판다고 봅니다. 값이 다시 떨어져도 남는지 확인할 때 고르세요. 재료는 지금 값으로 삽니다.',
+    minBuyout: '지금 최저가에 판다고 봅니다. 급등했을 때는 실제보다 많이 버는 것처럼 나옵니다.',
+    median: '지금 올라온 매물의 중간값에 판다고 봅니다. 최저가보다 비싸 바로 팔리지 않을 수 있습니다.',
+  };
+  function drawWeek() {
+    const kr = state.region === 'kr', { phase, done, total } = week.state, box = $('week-state');
+    $('basis-say').textContent = !kr && $('basis').value === 'low7' ? '7일 최저가 기록은 한국만 있어 7일 중간값으로 계산합니다.' : SAY[$('basis').value];
+    for (const e of [$('basis').querySelector('[value=low7]'), document.querySelector('[data-plan=low]')]) e.disabled = !kr;
+    const again = (text) => el('button', { type: 'button', textContent: text, onclick() { week.load(); } });
+    box.replaceChildren(...(!kr || phase === 'ready' ? [] : phase === 'error' ? ['7일 시세를 받지 못했습니다. 7일 중간값은 예전 스캔 값입니다. ', again('다시 시도')]
+      : phase === 'idle' && thrifty ? ['데이터 절약 모드라 7일 시세(약 12MB)를 받지 않았습니다. ', again('받기')] : [`7일 시세를 받는 중${total ? ` (${done}/${total})` : ''}. 다 받으면 금액이 한 번 바뀝니다.`]));
+  }
+  const thrifty = !!navigator.connection?.saveData;
+
   const planSkip = new Set(); // 전략에서 번거롭기만 한 물약을 빼는 동안만 쓴다
   let basisAs = null; // 전략을 지금 시세로 계산하는 동안만 판매가 기준을 바꾼다
   const withBasis = (b, run) => { const was = basisAs; basisAs = b; try { return run(); } finally { basisAs = was; } };
@@ -120,7 +183,9 @@
     if (mine()[id] != null) return mine()[id];
     const p = state.prices[id];
     if (!p) return null;
-    const basis = basisAs || $('basis').value, v = p[basis] ?? p.median ?? p.minBuyout;
+    let basis = basisAs || $('basis').value;
+    if (basis === 'low7' && p.low7 == null) basis = 'median7d'; // 7일 기록은 한국에만 있다
+    const v = p[basis] ?? p.median ?? p.minBuyout;
     // 7일 중간값이 지금 최저가보다 높으면 그 값에는 팔리지 않으므로 최저가로 본다.
     return basis === 'median7d' && p.minBuyout != null ? Math.min(v, p.minBuyout) : v;
   };
@@ -255,6 +320,7 @@
   // 화면까지 다 그렸으면 true, 그사이 다른 시세를 부르기 시작했으면 false
   async function apply(e) {
     const id = state.loadId, isCurrent = () => id === state.loadId;
+    attachWeek(e.prices, state.faction);
     Object.assign(state, { prices: e.prices, asOf: e.asOf, fresh: !!e.fresh, manual: null });
     state.recipes = reprice(e.recipes);
     await warm(isCurrent);
@@ -265,7 +331,8 @@
       const age = h < 1 ? `${Math.max(1, Math.round(h * 60))}분 전` : h < 48 ? `${Math.round(h)}시간 전` : `${Math.round(h / 24)}일 전`;
       status((e.missed ? '최신 시세를 받지 못해 예전 시세를 씁니다. ' : '') + `경매장 ${e.fresh ? '시세' : '스캔'}: ${age}` + (h > 48 ? '. 지금 가격과 다를 수 있습니다' : ''), h > 48 || e.missed);
     } else status('이 경매장의 시세가 없습니다', true);
-    update();
+    update(); drawWeek();
+    if (state.region === 'kr' && !thrifty) week.load();
     return true;
   }
 
@@ -304,7 +371,7 @@
   function drawGoal(z, sim, stock, mode, skip) {
     const all = M.haul(sim.rows, 1000, HERBS, rareRate()); // 다른 약초에서 덤으로 나오는 검은 연꽃까지 센다
     const herbs = sim.rows.map((x) => ({ id: HERBS[x.slug].id, qty: all[HERBS[x.slug].id] / 1000 })).filter((x) => x.qty >= 0.05);
-    const at = (f) => withBasis(mode === 'now' ? 'minBuyout' : 'median7d', () => {
+    const at = (f) => withBasis(PLAN[mode], () => {
       for (const s of skip) planSkip.add(s);
       try { return bestMix(M.haul(sim.rows.map((x) => ({ ...x, qty: x.qty * f, nodes: x.nodes * f })), 1, HERBS, rareRate()), sim.gold * f, 1).rate; } finally { planSkip.clear(); }
     });
@@ -329,13 +396,13 @@
     out.textContent = `${min}분 목표는 ${few(need)}개이고, 지금은 목표의 ${Math.round(f * 100)}%입니다. 이 속도면 1시간에 ${name} 약 ${few(n * 60 / min)}개, 만들어 팔면 시간당 약 ${money(goal.at(f))}입니다. ${f > 1.05 ? '추정치보다 많이 캐고 있습니다.' : f >= 0.95 ? '추정치만큼 벌고 있습니다.' : '목표보다 적습니다. 경쟁자가 많다면 다른 지역과 비교해 보세요.'}`;
   }
   /* 지역 전략: 한 시간 캔 약초로 무엇을 사서 만들고 얼마에 팔지 순서대로 적는다.
-     now면 물약이 지금 최저가에 팔린다고 보고, 아니면 7일 중간값을 쓴다. 위에서 고른 판매가 기준과는 상관없다. */
+     now면 지금 최저가, low면 7일 최저가, 아니면 7일 중간값에 팔린다고 본다. 판매가 기준을 바꾸면 따라 바뀌고, 여기서 따로 고를 수도 있다. */
   function drawPlan(z, set, r) {
     const mode = store.get('plan-basis', 'week'), box = $('plan');
     box.hidden = !r || !set.size;
     if (box.hidden) return;
     for (const b of document.querySelectorAll('[data-plan]')) b.setAttribute('aria-pressed', b.dataset.plan === mode);
-    withBasis(mode === 'now' ? 'minBuyout' : 'median7d', () => {
+    withBasis(PLAN[mode], () => {
       const opt = options(), keep = 1 - M.AH_CUT, sim = M.simulate(z, set, HERBS, price, opt, r.path), stock = M.haul(sim.rows, 1, HERBS, rareRate());
       // 더 버는 금액의 5%도 안 되는 물약은 빼고 다시 짠다. 몇 개 만들자고 도안까지 구할 까닭이 없다.
       let res = bestMix(stock, sim.gold, 1), small = false;
@@ -643,14 +710,15 @@
   function drawSolo() {
     const by = store.get('solo-sort', 'week');
     for (const b of document.querySelectorAll('[data-solo-sort]')) b.setAttribute('aria-pressed', b.dataset.soloSort === by);
-    soloList = withBasis('median7d', soloPlans).sort((a, b) => b[by].make - a[by].make);
+    $('solo-week').textContent = weekBasis() === 'low7' ? '시간당(7일 최저가)' : '시간당(7일 시세)';
+    soloList = withBasis(weekBasis(), soloPlans).sort((a, b) => b[by].make - a[by].make);
     const cell = (v) => el('td', { className: 'n gold' }, money(v.make), el('div', { className: `how ${v.make > v.sell ? 'up' : 'down'}`, textContent: `${v.make > v.sell ? '+' : '-'}${money(Math.abs(v.make - v.sell))}` }));
     $('solo').tBodies[0].replaceChildren(...(soloList.length ? soloList.slice(0, soloLimit).map((p) => {
       const id = p.r.result.id, hot = spike(id);
       return el('tr', {},
         el('td', {}, ...product(id, kor(p.r.result.name)), hot ? el('span', { className: 'spike', textContent: '급등', title: hot }) : null),
         el('td', {}, ...items([[p.x.id, `${HERBS[p.slug].name} ${Math.round(p.got)}개`]]), el('button', { type: 'button', className: 'go', textContent: p.z.name, ariaLabel: `${p.z.name}에서 ${HERBS[p.slug].name}만 캐는 동선 보기`, onclick() {
-          store.set('plan-basis', by); pickZone(p.z.slug); state.manual = new Set([p.slug]); drawZone(); $('zone-h').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+          store.set('plan-basis', by === 'week' && weekBasis() === 'low7' ? 'low' : by); pickZone(p.z.slug); state.manual = new Set([p.slug]); drawZone(); $('zone-h').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
         } })),
         el('td', {}, ...(p.rest.length ? items(p.rest.map((y) => [y.id, `${kor(y.name)} ${y.qty * p.n}`])) : ['없음'])),
         el('td', { className: 'n' }, `${(p.n * p.made).toLocaleString()}개`, el('div', { className: 'how', textContent: `등록 ${p.listed.toLocaleString()}` })),
@@ -768,7 +836,7 @@
   };
 
   // money.js(채광, 던전, 제작 탭)가 함께 쓰는 것들
-  window.App = { house, market, regionName, $, API, M, COLORS, el, pic, thumb, put, icon, item, items, label, num, money, price, spike, saleNow, options, get, fetchPrices, reprice, state, store, mine, priceInput, showWay, copyWay, alchPlans, plansOf, hourPlan, drawHour, planRow, vendor, clock, kor };
+  window.App = { house, market, regionName, $, API, M, COLORS, el, pic, thumb, put, icon, item, items, label, num, money, price, spike, saleNow, options, get, fetchPrices, reprice, state, store, mine, priceInput, showWay, copyWay, alchPlans, plansOf, hourPlan, drawHour, planRow, vendor, clock, kor, attachWeek, weekBasis };
 
   function pickFaction(f) {
     state.faction = f;
@@ -782,7 +850,8 @@
     for (const e of document.querySelectorAll('[data-region]')) e.textContent = regionName();
     document.title = `와우 포에버 수익 계산기 - ${regionName()} PvP 서버`;
   };
-  $('region').onchange = () => { state.region = $('region').value; store.set('region', state.region); nameRegion(); load(); };
+  $('region').onchange = () => { state.region = $('region').value; store.set('region', state.region); nameRegion(); drawWeek(); load(); };
+  $('basis').addEventListener('change', () => { store.set('plan-basis', { low7: 'low', minBuyout: 'now' }[$('basis').value] || 'week'); drawWeek(); });
   nameRegion();
   for (const b of document.querySelectorAll('[data-faction]')) b.onclick = () => { store.set('side', b.dataset.faction); pickFaction(b.dataset.faction); };
   for (const f of FIELDS) $(f).addEventListener('change', () => {
@@ -873,6 +942,7 @@
       el('div', {}, el('strong', { textContent: nameOf(id) }), el('div', { className: 'dim', textContent: kind }),
         (recipe || learn) && effect(id) ? el('div', { className: 'fx', textContent: effect(id) }) : null,
         p && !vendor(id) ? (state.prices[id]?.minBuyout && mine()[id] == null ? unitPrice(id) : el('div', { className: 'gold', textContent: `개당 ${money(p)}` })) : null,
+        !vendor(id) ? weekBox(id) : null,
         // 만들 수 있는 것은 들어가는 재료를, 재료로 쓰는 것은 구하는 곳도 보여준다
         ...box, ...(byId[id] || MATS[id] || window.HERB_MATS[id] || used || FISH.has(id) || (recipe && !effect(id)) ? sources(id) : []),
         learn ? el('div', { className: 'src' }, el('b', { textContent: learn.aid && !learn.sold ? '배우기' : '도안' }), el('span', {}, learn.text, learn.sold ? el('small', { className: learn.ah ? 'up' : '', textContent: learn.ah ? ` · 경매장 ${money(learn.ah)}` : ' · 경매장 매물 없음' }) : null)) : null));

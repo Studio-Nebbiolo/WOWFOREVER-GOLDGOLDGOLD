@@ -1,6 +1,6 @@
 // 탭 전환과 채광, 던전, 무두질·사냥, 마법부여, 제작, 비교 화면. 시세와 공통 함수는 app.js의 window.App에서 가져온다.
 (() => {
-  const { house, market, regionName, $, API, M, COLORS, el, pic, thumb, put, icon, item, items, label, num, money, price, spike, saleNow, options, get, fetchPrices, reprice, state, store, mine, priceInput, showWay, copyWay, alchPlans, plansOf, hourPlan, drawHour, planRow, vendor, clock } = window.App;
+  const { house, market, regionName, $, API, M, COLORS, el, pic, thumb, put, icon, item, items, label, num, money, price, spike, saleNow, options, get, fetchPrices, reprice, state, store, mine, priceInput, showWay, copyWay, alchPlans, plansOf, hourPlan, drawHour, planRow, vendor, clock, attachWeek, weekBasis } = window.App;
   const ORE = window.ORE_DATA, F = window.FARM_DATA, T = window.TRADE_DATA, NAMES = window.ITEM_NAMES, BOOK = window.CRAFT_RECIPES;
   const G = 10000, KEEP = 1 - M.AH_CUT;
   const nameOf = (id, fallback) => NAMES[id] || fallback || `아이템 ${id}`;
@@ -346,10 +346,11 @@
     $('cross-h').textContent = `${us}에서 사서 ${them}에 팔기`;
     $('cross-state').replaceChildren(...(o.prices ? [] : o.error ? [`${them} 시세를 불러오지 못했습니다. ${o.error}. `, el('button', { type: 'button', textContent: '다시 시도', onclick() { delete others[key]; draw(); } })] : [`${them} 시세를 불러오는 중`]));
     if (!o.prices) { fill('cross', [], ' '); return; }
+    attachWeek(o.prices, side);
     const rows = Object.keys(NAMES).map((id) => {
       const a = state.prices[id], b = o.prices[id];
       if (!a?.minBuyout || !b?.minBuyout || a.quantity < MIN_LISTED || b.quantity < MIN_LISTED) return null;
-      const sale = Math.min(b.minBuyout, b.median7d ?? b.minBuyout) * NEUTRAL;
+      const sale = Math.min(b.minBuyout, b[weekBasis()] ?? b.median7d ?? b.minBuyout) * NEUTRAL;
       return { id, buy: a.minBuyout, sale, gain: sale - a.minBuyout, a: a.quantity, b: b.quantity };
     }).filter((x) => x && x.gain >= 2000 && x.gain >= x.buy * 0.15).sort((x, y) => y.gain - x.gain);
     fill('cross', rows.slice(0, 10).map((x) => el('tr', {}, td('', item(x.id, nameOf(x.id))), td('n', money(x.buy)), td('n', money(x.sale)), signed(x.gain), td('n', `${x.a} / ${x.b}`))), Object.keys(state.prices).length ? '지금은 눈에 띄는 차이가 없습니다.' : '시세를 기다리는 중입니다.');

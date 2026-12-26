@@ -38,7 +38,8 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; m
 .seg { display: flex; }
 .seg button { border-radius: 0; padding: 7px 18px; }
 .seg button:first-child { border-radius: 6px 0 0 6px; }
-.seg button:last-child { border-radius: 0 6px 6px 0; margin-left: -1px; }
+.seg button + button { margin-left: -1px; }
+.seg button:last-child { border-radius: 0 6px 6px 0; }
 .seg button[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .status { margin-left: auto; display: flex; align-items: center; gap: 12px; font-size: 13px; color: var(--dim); }
 .status .warn { color: var(--bad); }
@@ -419,3 +420,17 @@ tbody tr:hover { background: color-mix(in srgb, var(--raise) 55%, transparent); 
 .px { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; margin-top: 2px; font-size: 14px; font-weight: 400; }
 .px .gold, .plan li .px .gold { font-size: 15px; font-weight: 700; } .px .dim { font-size: 13px; }
 .plan-item > .px { margin-left: 28px; }
+
+/* 판매가 기준과 7일 시세 */
+.basis { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; margin-bottom: 16px; padding: 14px 22px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+.basis label { display: flex; align-items: center; gap: 10px; font-weight: 600; } .basis select { font-size: 15px; min-width: 130px; }
+.basis > div { flex: 1 1 320px; } .basis p { margin: 0; font-size: 13px; color: var(--dim); } #week-state:empty { display: none; } #week-state { color: var(--gold); }
+.px b { font-weight: 600; color: var(--ink); }
+.spark { display: inline-block; line-height: 0; align-self: center; }
+.spark path, .wk-line path { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.spark circle, .wk-line circle { fill: var(--accent); stroke: var(--panel); stroke-width: 1.5; }
+.dm { flex-basis: 100%; font-size: 13px; color: var(--dim); } .dm b.hi { color: var(--up); } .dm b.mid { color: var(--ink); } .dm b.lo { color: var(--bad); }
+#tip .spark { display: none; }
+@media (max-height: 760px) { .wk-days { display: none; } }
+.wk { margin: 6px 0; max-width: 300px; } .wk-line { line-height: 0; margin: 4px 0; } .wk-line svg { width: 100%; height: auto; } .wk-line line { stroke: var(--line); stroke-width: 1; }
+.wk-days { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px 8px; font-size: 12px; margin-bottom: 4px; } .wk-days > span { display: grid; white-space: nowrap; } .wk-days b { font-weight: 600; } .wk-days small { color: var(--dim); font-size: 11px; }
