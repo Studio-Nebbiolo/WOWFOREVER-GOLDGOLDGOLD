@@ -2,7 +2,7 @@
 local _, ns = ...
 local Model, guide = ns.Model, ns.guide
 
-local WIDTH = 286
+local WIDTH = 304
 local GOLD, GRAY, GREEN, WHITE = { 1, 0.82, 0.2 }, { 0.62, 0.62, 0.62 }, { 0.5, 0.85, 0.36 }, { 1, 1, 1 }
 local MOUNTS = { { 1, "도보" }, { 1.6, "탈것 60%" }, { 2, "탈것 100%" } }
 local MINUTES = { 30, 60, 90, 120 }
@@ -377,7 +377,7 @@ function ns.BuildWindow()
 	win.mount = button(win, "", 92, function() ns.db.mount = cycle(MOUNTS, ns.db.mount)[1]; ns.Reckon() end)
 	win.other = button(win, "", 78, function() ns.Switch() end)
 	win.other:SetPoint("TOPRIGHT", -12, -30)
-	win.advise = button(win, "추천대로", 92, function() ns.Advise() end)
+	win.advise = button(win, "추천대로", WIDTH - 24 - 62 - 92 - 16, function() ns.Advise() end)
 	win.harvest = button(win, "", 80, function()
 		ns.char.harvest = ((ns.char.harvest or 0) + 1) % 6
 		ns.Reckon()
@@ -399,9 +399,9 @@ function ns.BuildWindow()
 	win.mount:SetPoint("LEFT", win.minutes, "RIGHT", 8, 0)
 	win.advise:SetPoint("LEFT", win.mount, "RIGHT", 8, 0)
 
-	win.pause = button(win, "멈춤", 82, function() ns.Pause() end)
-	win.skip = button(win, "여기 없음", 82, function() ns.Skip() end)
-	win.finish = button(win, "끝내기", 82, function() ns.Finish() end)
+	win.pause = button(win, "멈춤", (WIDTH - 40) / 3, function() ns.Pause() end)
+	win.skip = button(win, "여기 없음", (WIDTH - 40) / 3, function() ns.Skip() end)
+	win.finish = button(win, "끝내기", (WIDTH - 40) / 3, function() ns.Finish() end)
 	win.pause:SetPoint("BOTTOMLEFT", 12, 10)
 	win.skip:SetPoint("LEFT", win.pause, "RIGHT", 8, 0)
 	win.finish:SetPoint("LEFT", win.skip, "RIGHT", 8, 0)

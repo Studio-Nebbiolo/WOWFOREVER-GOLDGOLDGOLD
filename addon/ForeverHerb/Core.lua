@@ -562,6 +562,21 @@ end
 
 local f = CreateFrame("Frame")
 ns.frame = f
+--[[ 아이템 툴팁에 경매장 값 두 줄. 게임이 툴팁을 만든 뒤에 불러 주는 자리에 붙여, 가방에서 파는 동작을 막지 않는다. ]]
+local function marketLines(tip, data)
+	local id = data and data.id
+	if not id or secret(id) or not tip.AddDoubleLine then return end
+	local low, high, min, mid = Model.Market(id)
+	if not low then return end
+	local function range(a, b)
+		a, b = Model.Money(a), Model.Money(b)
+		return a == b and a or a .. " ~ " .. b
+	end
+	local days = math.floor((GetServerTime() - ns.PRICE_TIME) / 86400)
+	tip:AddDoubleLine("7일 가격 범위", range(low, high), 1, 0.82, 0.2, 1, 1, 1)
+	tip:AddDoubleLine(days >= 1 and ("현재 가격 범위 (%d일 전 시세)"):format(days) or "현재 가격 범위", min and range(min, mid) or "매물 없음", 1, 0.82, 0.2, 1, 1, 1)
+end
+
 local on = {}
 f:SetScript("OnEvent", function(_, event, ...) on[event](...) end)
 
@@ -584,6 +599,7 @@ function on.PLAYER_LOGIN()
 	if not ns.db.mount then ns.db.mount = UnitLevel("player") >= 40 and 1.6 or 1 end
 	ns.BuildWindow()
 	ns.InstallMap()
+	TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, marketLines)
 end
 
 -- 접속하거나 지역을 옮긴 직후에는 지도 자료가 늦게 준비되기도 해 조금 뒤에 읽는다.

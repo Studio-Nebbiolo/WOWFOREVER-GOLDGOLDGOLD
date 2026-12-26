@@ -430,6 +430,16 @@ function Model.Nearest(zone, at, reach, i)
 	return best, d
 end
 
+-- 경매장에 올라온 적 있는 아이템의 1개 값(동): 7일 최저, 7일 최고, 지금 최저, 지금 중간. 지금 매물이 없으면 뒤의 둘은 nil
+function Model.Market(id)
+	local list = ns.MARKET[ns.faction or "Alliance"] or ns.MARKET.Alliance
+	local _, at = list:find("\n" .. id .. " ", 1, true)
+	if at then
+		local low, high, min, mid = list:match("^(%d+) (%d+) ?(%d*) ?(%d*)", at + 1)
+		return tonumber(low), tonumber(high), tonumber(min), tonumber(mid)
+	end
+end
+
 function Model.Money(c)
 	c = floor(c + 0.5)
 	local g, s, k = floor(c / 10000), floor(c % 10000 / 100), c % 100

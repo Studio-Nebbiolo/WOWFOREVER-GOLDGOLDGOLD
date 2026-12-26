@@ -2,6 +2,7 @@
 //   node build_addon.js          좌표(Data.lua)와 그림까지 모두
 //   node build_addon.js prices   시세(Prices.lua)만 새로
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 global.window = {};
 require('./data.js'); require('./ore.js'); require('./mats.js'); require('./items.js'); require('./recipes.js');
@@ -102,13 +103,58 @@ async function recipes(factions, names) {
     + `\n-- 재료 사는 값: { 값, 살 수 있는 개수 }. 개수가 없으면 상인이 판다\nns.BUY = {\n${shop}}\n`;
 }
 
+/* 모든 아이템의 7일 가격 범위(1시간마다 읽은 최저가 중 가장 싼 값과 비싼 값)와 지금 값(최저가, 중간값).
+   기록은 사이트(week.js)처럼 최근 하루는 1시간, 그 전은 4시간 간격으로 받고, 받은 것은 임시 폴더에 남겨 다시 받지 않는다. */
+async function market(now) {
+  const REPO = 'looda0608-art/looda0608-art.github.io', FILE = 'wow-ah/data/forever-kr.json', HOUR = 36e5, WEEK = 7 * 24 * HOUR;
+  const block = (t) => Math.floor(t / (4 * HOUR)), dir = path.join(os.tmpdir(), 'herbcalc-week'), list = [];
+  fs.mkdirSync(dir, { recursive: true });
+  const get = async (url) => { const r = await fetch(url, { signal: AbortSignal.timeout(30e3) }); if (!r.ok) throw new Error(`${r.status} ${url}`); return r.json(); };
+  for (let page = 1; page <= 4; page++) {
+    const l = await get(`https://api.github.com/repos/${REPO}/commits?path=${FILE}&since=${new Date(Date.now() - WEEK).toISOString()}&per_page=100&page=${page}`);
+    list.push(...l.map((c) => ({ sha: c.sha, at: Date.parse(c.commit.committer.date) })));
+    if (l.length < 100) break;
+  }
+  list.sort((a, b) => b.at - a.at);
+  const day = list[0].at - 25 * HOUR, first = new Map();
+  for (const c of list) if (c.at < day) first.set(block(c.at), c);
+  const need = list.filter((c) => c.at >= day || first.get(block(c.at)) === c), snaps = [now];
+  let next = 0, failed = 0;
+  await Promise.all(Array.from({ length: 6 }, async () => {
+    while (next < need.length) {
+      const { sha } = need[next++], file = path.join(dir, `${sha}.json`);
+      try {
+        if (!fs.existsSync(file)) {
+          const d = await get(`https://cdn.jsdelivr.net/gh/${REPO}@${sha}/${FILE}`).catch(() => get(`https://raw.githubusercontent.com/${REPO}/${sha}/${FILE}`));
+          fs.writeFileSync(file, JSON.stringify(Object.fromEntries(['alliance', 'horde'].map((s) => [s, Object.fromEntries(Object.entries(d.factions[s]).map(([id, x]) => [id, [x[0]]]))]))));
+        }
+        snaps.push(JSON.parse(fs.readFileSync(file, 'utf8')));
+      } catch { failed++; }
+    }
+  }));
+  const days = (list[0].at - list.at(-1).at) / 24 / HOUR;
+  if (failed > need.length * 0.15 || days < 6) throw new Error(`7일 기록을 다 받지 못했습니다(실패 ${failed}/${need.length}, ${days.toFixed(1)}일치)`);
+  let s = '\n-- 모든 아이템: 한 줄에 "아이템 7일최저 7일최고 지금최저 지금중간". 지금 매물이 없으면 뒤의 둘이 없다\nns.MARKET = {\n';
+  for (const [side, name] of [['alliance', 'Alliance'], ['horde', 'Horde']]) {
+    const by = new Map();
+    for (const x of snaps) for (const [id, [v]] of Object.entries(x[side])) {
+      if (!(v > 0)) continue;
+      const e = by.get(id);
+      if (e) { e[0] = Math.min(e[0], v); e[1] = Math.max(e[1], v); } else by.set(id, [v, v]);
+    }
+    s += `\t${name} = [[\n\n${[...by].map(([id, e]) => { const [min, mid] = now[side][id] || []; return [id, ...e, ...(min > 0 ? [min, Math.max(min, Math.round(mid || min))] : [])].join(' '); }).join('\n')}\n]],\n`;
+    console.log(name, '모든 아이템', by.size, '지금 매물', Object.keys(now[side]).length, '기록', snaps.length);
+  }
+  return s + '}\n';
+}
+
 async function prices() {
   const j = await (await fetch(PRICES)).json();
   const ids = [...new Set(items.flatMap((h) => [h.id, ...h.extra.map((e) => e[0])]))];
   const when = new Date(j.meta.updated ?? j.meta.generated ?? j.meta.scanned ?? j.meta.time ?? NaN);
   if (isNaN(when)) throw new Error('시세 시각을 읽지 못했습니다: ' + JSON.stringify(j.meta).slice(0, 300));
   const stamp = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).format(when);
-  let s = `-- build_addon.js가 만든 파일입니다. 한국 경매장 최저가(동 단위), 출처 loodatools.com\nlocal _, ns = ...\n\nns.PRICE_DATE = ${q(stamp)}\nns.PRICES = {\n`;
+  let s = `-- build_addon.js가 만든 파일입니다. 한국 경매장 최저가(동 단위), 출처 loodatools.com\nlocal _, ns = ...\n\nns.PRICE_DATE = ${q(stamp)}\nns.PRICE_TIME = ${Math.floor(when / 1000)}\nns.PRICES = {\n`;
   for (const [side, name] of [['alliance', 'Alliance'], ['horde', 'Horde']]) {
     const f = j.factions[side], have = ids.filter((id) => f[id]?.[0] > 0);
     s += `\t${name} = { ${have.map((id) => `[${id}] = ${f[id][0]}`).join(', ')} },\n`;
@@ -116,7 +162,7 @@ async function prices() {
   }
   const ko = Object.fromEntries(ids.map((id) => [id, items.find((h) => h.id === id)?.name || NAMES[id] || H.ko?.[id]]).filter((e) => e[1]));
   const craft = await recipes(j.factions, ko);
-  s += `}\nns.NAMES = { ${Object.entries(ko).map(([id, n]) => `[${id}] = ${q(n)}`).join(', ')} }\n` + craft;
+  s += `}\nns.NAMES = { ${Object.entries(ko).map(([id, n]) => `[${id}] = ${q(n)}`).join(', ')} }\n` + craft + await market(j.factions);
   fs.writeFileSync(path.join(OUT, 'Prices.lua'), s);
   console.log('시세 시각', stamp);
 }
