@@ -4,7 +4,7 @@ local Model, Router = ns.Model, ns.Router
 
 BINDING_HEADER_FOREVERHERB = "약초 길잡이"
 BINDING_NAME_FOREVERHERB_TOGGLE = "창 열기/닫기"
-BINDING_NAME_FOREVERHERB_SKIP = "이 자리 건너뛰기"
+BINDING_NAME_FOREVERHERB_SKIP = "이 자리에 없음 (다음 자리로)"
 
 local HERBALISM, MINING = 182, 186
 local ARRIVE = 15      -- 미터. 이 안에 들어오면 도착
@@ -76,20 +76,37 @@ end
 function ns.Prepare()
 	if ns.char.session then return end
 	local map = Model.ZoneMap(C_Map.GetBestMapForUnit("player"))
-	local zone = map and Model.Zone(map)
+	-- 구역으로 나뉜 지역에서는 직접 고른 구역, 없으면 가까운 구역
+	local pick = ns.view and ns.ZONES[ns.view].map == map and ns.view
+	if not pick then ns.view = nil end
+	local key = map and (pick or Model.Part(map, ns.Me()))
+	local zone = key and Model.Zone(key)
 	if not zone then
 		estimating, ns.draft = nil, nil
 		return ns.Changed()
 	end
 	local skill = ns.Skill()
-	local d = { map = map, zone = zone, skill = skill, set = {} }
-	local saved = ns.char.picked[map]
+	local d = { map = key, zone = zone, skill = skill, set = {} }
+	local saved = ns.char.picked[key]
 	if saved then
 		for i in pairs(saved) do if zone.up[i] and Model.Can(i, skill) then d.set[i] = true end end
 	end
 	if not next(d.set) then d.set = Model.Recommend(zone, skill, ns.Options()) end
 	ns.draft = d
 	ns.Reckon()
+end
+
+-- 같은 지역의 다른 구역. 나뉘지 않은 지역이면 nil
+function ns.Other()
+	local d = ns.draft
+	if not d or not d.zone.part then return nil end
+	local list = Model.Parts(d.zone.map)
+	for k, z in ipairs(list) do if z == d.zone then return list[k % #list + 1] end end
+end
+
+function ns.Switch()
+	local z = ns.Other()
+	if z then ns.view = z.key; ns.Prepare() end
 end
 
 function ns.Reckon()
@@ -197,6 +214,13 @@ end
 -- 시작하거나 다시 불러온 기록으로 안내를 켠다.
 function ns.Begin()
 	local s = ns.char.session
+	local raw = ns.ZONES[s.map]
+	if raw and raw.parts then
+		-- 지역이 구역으로 나뉘기 전에 시작한 기록은 지금 가까운 구역으로 이어 간다
+		s.map = Model.Part(s.map, ns.Me())
+		for i in pairs(s.set) do if not ns.ZONES[s.map].up[i] then s.set[i], s.goals[i] = nil, nil end end
+		ns.Print(ns.ZONES[s.map].name .. " 구역으로 이어 갑니다. 예상 금액은 나누기 전 값이니, 정확히 재려면 끝내고 새로 시작하세요.")
+	end
 	local zone = Model.Zone(s.map)
 	if not zone then return end
 	ns.zone = zone
@@ -391,12 +415,16 @@ function choose(me, skip)
 	end)
 end
 
+-- "여기 없음": 안내하던 자리를 비었다고 적고, 미리 찾아 둔 그다음 자리로 지금 선 곳에서 길을 잇는다.
 function ns.Skip()
 	local s, p = ns.char.session, guide.target
 	if not s or not s.running or not p then return end
 	p.seen, p.sure = GetTime(), nil
 	local me = ns.Me()
-	if me and me.c == ns.zone.cont then choose(me, p) end
+	if not me or me.c ~= ns.zone.cont then return end
+	local ready = guide.after
+	if ready and ready.p and ready.p ~= p and (ready.p.sure or not Model.Sure(ns.zone, s.set, me, p)[1]) then return ns.SetTarget(ready.p, me) end
+	choose(me, p)
 end
 
 --[[ 실제로 나온 것을 at에서 확인했다. 25미터 안에 아는 자리가 있으면 그 자리, 없으면 새 자리로 표시하고 바로 그리로 안내한다.
@@ -526,7 +554,7 @@ f:SetScript("OnUpdate", function(_, dt)
 	if ns.char then tick(step) end
 end)
 
-local commands = { ["시작"] = "Start", ["멈춤"] = "Pause", ["건너뛰기"] = "Skip", ["끝"] = "Finish" }
+local commands = { ["시작"] = "Start", ["멈춤"] = "Pause", ["건너뛰기"] = "Skip", ["없음"] = "Skip", ["끝"] = "Finish" }
 SLASH_FOREVERHERB1, SLASH_FOREVERHERB2 = "/약초", "/fherb"
 SlashCmdList.FOREVERHERB = function(text)
 	local name = commands[strtrim(text or "")]

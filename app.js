@@ -35,10 +35,10 @@
   const kor = (n) => KO[slugOf(n)] || n;
   const vendor = (id) => window.HERB_MATS[id]?.vendor;
   // 금액만 적힌 글이면 단위 글자를 동전 그림으로 바꾼다. 글자는 남겨 두어 복사와 화면 낭독이 그대로 된다.
-  const COIN = { 골드: 'g', 실버: 's', 코퍼: 'k' };
+  const COIN = { 골드: 'g', 실버: 's', 쿠퍼: 'k' };
   const rich = (x) => {
-    if (typeof x !== 'string' || !/^\s*\(?(?:(?:평균 )?약 |시간당 |개당 )*[-+]?\d[\d,.~]*(?:골드|실버|코퍼)(?: \d+(?:실버|코퍼)){0,2}\)?$/.test(x)) return [x];
-    return x.split(/(골드|실버|코퍼)/).filter(Boolean).map((t) => {
+    if (typeof x !== 'string' || !/^\s*\(?(?:(?:평균 )?약 |시간당 |개당 )*[-+]?\d[\d,.~]*(?:골드|실버|쿠퍼)(?: \d+(?:실버|쿠퍼)){0,2}\)?$/.test(x)) return [x];
+    return x.split(/(골드|실버|쿠퍼)/).filter(Boolean).map((t) => {
       if (!COIN[t]) return t;
       const b = document.createElement('span'); b.className = `coin ${COIN[t]}`; b.textContent = t; return b;
     });
@@ -87,9 +87,9 @@
     const text = [el('b', { className: DEMAND[w.demand], textContent: `수요 ${w.demand}` }), ` 24시간 판매 약 ${w.sold.toLocaleString()}개(추정)${top ? `, 주로 ${top.name}` : ''}`];
     return mode === 'tip' ? el('span', { className: 'dm' }, ...text) : el('details', { className: 'dm', open: mode === 'open' }, el('summary', {}, ...text), bandBox(list));
   }
-  // 판매 추정을 가격대로 나눈다. 가격대는 1, 1.2, 1.5, 2...처럼 끊고 위쪽 끝을 포함한다. 20실버와 1코퍼 깎은 값이 갈라지지 않게 하려는 것이다.
+  // 판매 추정을 가격대로 나눈다. 가격대는 1, 1.2, 1.5, 2...처럼 끊고 위쪽 끝을 포함한다. 20실버와 1쿠퍼 깎은 값이 갈라지지 않게 하려는 것이다.
   const STEPS = [[1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10], [1, 2, 5, 10]];
-  const range = (a, b) => { const [u, name] = b > 10000 ? [10000, '골드'] : b > 100 ? [100, '실버'] : [1, '코퍼']; return `${+(a / u).toFixed(2)}~${+(b / u).toFixed(2)}${name}`; };
+  const range = (a, b) => { const [u, name] = b > 10000 ? [10000, '골드'] : b > 100 ? [100, '실버'] : [1, '쿠퍼']; return `${+(a / u).toFixed(2)}~${+(b / u).toFixed(2)}${name}`; };
   function bands(id, w) {
     const p = state.prices[id], now = p?.quantity ? p.minBuyout : 0;
     for (const steps of STEPS) {
@@ -188,8 +188,8 @@
     let t;
     if (g >= 100) t = `${g.toLocaleString()}골드`;
     else if (g) t = s ? `${g}골드 ${s}실버` : `${g}골드`;
-    else if (s) t = k ? `${s}실버 ${k}코퍼` : `${s}실버`;
-    else t = `${k}코퍼`;
+    else if (s) t = k ? `${s}실버 ${k}쿠퍼` : `${s}실버`;
+    else t = `${k}쿠퍼`;
     return (neg ? '-' : '') + t;
   }
   const clock = (h) => { const s = Math.round(h * 3600); return s < 60 ? `${s}초` : `${Math.floor(s / 60)}분${s % 60 ? ` ${s % 60}초` : ''}`; };
@@ -567,7 +567,7 @@
     ].map(([k, v]) => el('div', {}, el('dt', {}, k), el('dd', { textContent: v }))));
 
     map.show(z, r.path.map(([x, y, h]) => ({ x, y, color: color[h], big: h === 'black-lotus', label: `${HERBS[h].name} ${x}, ${y}` })));
-    $('map-credit').replaceChildren('좌표와 지도: ', el('a', { href: `https://metabot.gg/ko_KR/wow-forever/zones/${z.slug}`, textContent: `MetaBot.GG ${z.name}` }), '. 휠이나 두 손가락으로 확대하고 끌어서 옮깁니다. 점에 마우스를 올리면 좌표가 나옵니다.');
+    $('map-credit').replaceChildren('좌표와 지도: ', el('a', { href: `https://metabot.gg/ko_KR/wow-forever/zones/${z.whole || z.slug}`, textContent: `MetaBot.GG ${z.name}` }), '. 휠이나 두 손가락으로 확대하고 끌어서 옮깁니다. 점에 마우스를 올리면 좌표가 나옵니다.');
 
     showWay(z, r.path);
     drawPlan(z, set, r);
@@ -808,7 +808,7 @@
 
   // 재료를 모두 사서 만들어 파는 계산. 추천 제작량은 완성품과 재료 매물의 일정 비율, 하루 판매량(자료가 있을 때), 쓸 골드 가운데 가장 작은 쪽에 맞춘다.
   // pre는 조건 칸의 앞말로, 연금술은 alch, 응급치료는 aid다. 조건 칸이 없는 제작·마법부여 탭은 비워 두고 기본값(5분, 10%, 골드 제한 없음)을 쓴다.
-  // shop({ id: 코퍼 })을 주면 경매장 대신 상인에게 파는 계산이다. 수수료가 없고, 완성품은 얼마든지 사 주므로 재료 매물만 제작량을 묶는다.
+  // shop({ id: 쿠퍼 })을 주면 경매장 대신 상인에게 파는 계산이다. 수수료가 없고, 완성품은 얼마든지 사 주므로 재료 매물만 제작량을 묶는다.
   function plansOf(recipes, pre, shop) {
     const setup = (pre ? num(`${pre}-setup`, 0, 60, 5) : 5) / 60, share = (pre ? num(`${pre}-share`, 1, 100, 10) : 10) / 100, budget = !pre || $(`${pre}-budget`).value === '' ? Infinity : num(`${pre}-budget`, 0, 1e6, 0) * 10000;
     return recipes.map((r) => {

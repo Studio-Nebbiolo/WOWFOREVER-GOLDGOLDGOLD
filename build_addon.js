@@ -6,6 +6,7 @@ const path = require('path');
 global.window = {};
 require('./data.js'); require('./ore.js');
 const { route } = require('./route.js');
+const { split } = require('./split.js');
 const H = window.HERB_DATA, O = window.ORE_DATA;
 const OUT = path.join(__dirname, 'addon', 'ForeverHerb');
 const PRICES = 'https://loodatools.com/wow-ah/data/forever-kr.json';
@@ -38,9 +39,11 @@ function data() {
   s += '}\n\n-- up: 동시에 나와 있는 개수. pins: 모두 도는 짧은 동선 순서의 "번호 x y"(좌표는 1만분율)\nns.ZONES = {\n';
   const d = (a, b) => Math.hypot(a[1] - b[1], (a[2] - b[2]) * 2 / 3);
   let count = 0;
-  for (const slug of new Set([...Object.keys(H.zones), ...Object.keys(O.zones)])) {
-    const pins = [], up = [], zone = H.zones[slug] || O.zones[slug];
-    for (const [tag, z] of [['h:', H.zones[slug]], ['o:', O.zones[slug]]]) {
+  // 약초와 광석 자료는 지역 순서가 다르므로 주소 이름(slug)으로 짝을 맞춘다
+  const herbs = new Map(split(H.zones).map((z) => [z.slug, z])), ores = new Map(split(O.zones).map((z) => [z.slug, z])), parts = {};
+  for (const slug of new Set([...herbs.keys(), ...ores.keys()])) {
+    const pins = [], up = [], zone = herbs.get(slug) || ores.get(slug), map = zone.img.match(/(\d+)\.webp/)[1];
+    for (const [tag, z] of [['h:', herbs.get(slug)], ['o:', ores.get(slug)]]) {
       for (const [k, v] of Object.entries(z?.herbs || {})) {
         const i = at[tag + k];
         up.push(`[${i}] = ${v.up}`);
@@ -48,8 +51,12 @@ function data() {
       }
     }
     count += pins.length;
-    s += `\t[${zone.img.match(/(\d+)\.webp/)[1]}] = { name = ${q(zone.name)}, up = { ${up.join(', ')} },\n\t\tpins = "${route(pins, d, 60).map((p) => p.join(' ')).join(';')}" },\n`;
+    // 나뉜 구역은 지도 번호 뒤에 1, 2를 붙인 열쇠를 쓴다
+    const key = zone.part ? map + ((parts[map] ||= []).length + 1) : map;
+    if (zone.part) parts[map].push(key);
+    s += `\t[${key}] = { name = ${q(zone.name)}, ${zone.part ? `map = ${map}, part = ${q(zone.part)}, x = ${zone.center[0] / 100}, y = ${zone.center[1] / 100}, ` : ''}up = { ${up.join(', ')} },\n\t\tpins = "${route(pins, d, 60).map((p) => p.join(' ')).join(';')}" },\n`;
   }
+  for (const [map, keys] of Object.entries(parts)) s += `\t[${map}] = { parts = { ${keys.join(', ')} } },\n`;
   fs.writeFileSync(path.join(OUT, 'Data.lua'), s + '}\n');
   console.log('자리', count);
 }

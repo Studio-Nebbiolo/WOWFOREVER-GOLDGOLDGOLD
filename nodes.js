@@ -7,7 +7,7 @@ window.NodeMap = () => {
   const zones = new Map(), nodes = new Map(); // nodes: 'herb/blindweed' → { id, name, skill, kind, spots, by: 지역별 개수 }
   for (const [kind, data] of Object.entries(KINDS)) {
     for (const [slug, h] of Object.entries(data.herbs)) nodes.set(`${kind}/${slug}`, { id: h.id, name: h.name, skill: h.skill, kind, spots: [], by: [] });
-    for (const raw of Object.values(data.zones)) {
+    for (const raw of Object.values(data.whole || data.zones)) {
       const z = { ...raw, box: near(raw.box) };
       zones.set(z.slug, zones.get(z.slug) || z);
       const [l, t, r, b] = z.box;

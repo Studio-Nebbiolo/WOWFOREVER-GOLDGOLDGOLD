@@ -132,7 +132,9 @@ window.WorldMap = (host, { onPick, terrain }) => {
     };
     raf = requestAnimationFrame(step);
   }
-  const home = (z) => { const [l, t, r, b] = z.box; return { x: ((l + r) / 2) * 3, y: t + b, w: (r - l) * 3 * 1.06 }; };
+  // 비출 범위. 구역으로 나눈 지역은 그 구역만
+  const frame = ({ box: [l, t, r, b], focus: f }) => (f ? [l + (f[0] / 100) * (r - l), t + (f[1] / 100) * (b - t), l + (f[2] / 100) * (r - l), t + (f[3] / 100) * (b - t)] : [l, t, r, b]);
+  const home = (z) => { const [l, t, r, b] = frame(z); return { x: ((l + r) / 2) * 3, y: t + b, w: (r - l) * 3 * 1.06 }; };
   const about = (p, k) => { const w = Math.min(W, Math.max(MIN_W, view.w / k)), q = w / view.w; return { w, x: p.x + (view.x - p.x) * q, y: p.y + (view.y - p.y) * q }; };
   const point = (e) => { const b = svg.getBoundingClientRect(), h = view.w * ratio(); return { x: view.x + ((e.clientX - b.left) / b.width - 0.5) * view.w, y: view.y + ((e.clientY - b.top) / b.height - 0.5) * h }; };
 
@@ -177,7 +179,7 @@ window.WorldMap = (host, { onPick, terrain }) => {
         const h = home(z), text = node('text', { x: h.x }), tip = node('title'); text.textContent = z.name; tip.textContent = label;
         const g = node('g', { class: 'place' }, tip, node('circle', { cx: h.x, cy: h.y }), text);
         g.addEventListener('click', () => { if (moved <= 4) onPick(z.slug); });
-        return { el: g, text, slug: z.slug, x: h.x, y: h.y, width: (z.box[2] - z.box[0]) * 3 };
+        return { el: g, text, slug: z.slug, x: h.x, y: h.y, width: (frame(z)[2] - frame(z)[0]) * 3 };
       });
       places.replaceChildren(...marks.map((m) => m.el)); set(view);
     },

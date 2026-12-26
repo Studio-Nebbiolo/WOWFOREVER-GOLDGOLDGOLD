@@ -112,6 +112,9 @@ local function drawDraft()
 	local d, y = ns.draft, -58
 	win.bar:Hide()
 	win.pause:Hide(); win.skip:Hide(); win.finish:Hide()
+	local other = ns.Other()
+	win.other:SetShown(other ~= nil)
+	if other then win.other:SetText(other.part .. " 보기") end
 	win.start:SetShown(d ~= nil); win.advise:SetShown(d ~= nil); win.minutes:SetShown(d ~= nil); win.mount:SetShown(d ~= nil)
 	if not d then
 		win.head:SetText("채집 준비")
@@ -144,7 +147,7 @@ end
 -- 진행 화면
 local function drawSession()
 	local s, zone, y = ns.char.session, Model.Zone(ns.char.session.map), -76
-	win.start:Hide(); win.advise:Hide(); win.minutes:Hide(); win.mount:Hide()
+	win.other:Hide(); win.start:Hide(); win.advise:Hide(); win.minutes:Hide(); win.mount:Hide()
 	win.pause:Show(); win.skip:Show(); win.finish:Show(); win.bar:Show()
 	win.pause:SetText(s.done and "30분 더" or s.running and "멈춤" or "계속")
 	win.skip:SetEnabled(s.running and guide.target ~= nil)
@@ -171,6 +174,10 @@ local function drawSession()
 	return n, y
 end
 
+local function chance(p)
+	return p.sure and " · |cff80d95c실제로 나와 있음|r" or (" · 나올 확률 |cffffd133%d%%|r"):format(math.max(1, Model.Chance(ns.zone, p, GetTime()) * 100 + 0.5))
+end
+
 -- 다음에 갈 곳 한 줄
 local function nextLine(s)
 	if not s.running then return "" end
@@ -178,7 +185,7 @@ local function nextLine(s)
 	local p = guide.target
 	if guide.state or not p then return "|cff9a9a9a" .. (guide.state or "다음 자리를 찾는 중…") .. "|r" end
 	return ("다음: |cffffffff%s|r %s%s%s"):format(ns.ITEMS[p.i].name, guide.near and "이 근처" or ("%dm"):format(guide.left or 0),
-		p.sure and " · |cff80d95c실제로 나와 있음|r" or (" · 나올 확률 %d%%"):format(math.max(1, Model.Chance(ns.zone, p, GetTime()) * 100 + 0.5)), guide.hostile and "\n|cffff6650상대 진영 마을을 지나는 길|r" or "")
+		chance(p), guide.hostile and "\n|cffff6650상대 진영 마을을 지나는 길|r" or "")
 end
 
 -- 미리 찾아 둔 그다음 자리 한 줄
@@ -186,8 +193,7 @@ local function afterLine(s)
 	if not s.running or guide.idle or guide.state or not guide.target then return nil end
 	local a = guide.after
 	if not a or not a.p then return "|cff9a9a9a그다음: 찾는 중…|r" end
-	return ("|cff9a9a9a그다음:|r |cffb3d9ff%s|r |cff9a9a9a%dm|r%s"):format(ns.ITEMS[a.p.i].name, a.follow and a.follow.left[1] or Model.Dist(guide.target, a.p),
-		a.p.sure and " |cff9a9a9a·|r |cff80d95c실제로 나와 있음|r" or "")
+	return ("그다음: |cffb3d9ff%s|r %dm%s"):format(ns.ITEMS[a.p.i].name, a.follow and a.follow.left[1] or Model.Dist(guide.target, a.p), chance(a.p))
 end
 
 -- 0.5초마다 바뀌는 글자
@@ -277,6 +283,8 @@ function ns.BuildWindow()
 
 	win.minutes = button(win, "", 62, function() ns.db.minutes = cycle(MINUTES, ns.db.minutes); ns.Changed() end)
 	win.mount = button(win, "", 92, function() ns.db.mount = cycle(MOUNTS, ns.db.mount)[1]; ns.Reckon() end)
+	win.other = button(win, "", 78, function() ns.Switch() end)
+	win.other:SetPoint("TOPRIGHT", -12, -30)
 	win.advise = button(win, "추천대로", 92, function() ns.Advise() end)
 	win.start = button(win, "채집 시작", WIDTH - 24, function() ns.Start() end)
 	win.start:SetPoint("BOTTOMLEFT", 12, 10)
@@ -285,7 +293,7 @@ function ns.BuildWindow()
 	win.advise:SetPoint("LEFT", win.mount, "RIGHT", 8, 0)
 
 	win.pause = button(win, "멈춤", 82, function() ns.Pause() end)
-	win.skip = button(win, "건너뛰기", 82, function() ns.Skip() end)
+	win.skip = button(win, "여기 없음", 82, function() ns.Skip() end)
 	win.finish = button(win, "끝내기", 82, function() ns.Finish() end)
 	win.pause:SetPoint("BOTTOMLEFT", 12, 10)
 	win.skip:SetPoint("LEFT", win.pause, "RIGHT", 8, 0)

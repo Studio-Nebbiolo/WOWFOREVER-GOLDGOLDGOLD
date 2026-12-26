@@ -45,12 +45,14 @@ end
 
 local zones = {}
 -- 지역의 모든 자리. pins는 모두 도는 짧은 동선 순서다.
-function Model.Zone(map)
-	local raw = ns.ZONES[map]
-	if not raw then return nil end
-	if zones[map] then return zones[map] end
+-- key는 지도 번호다. 구역으로 나뉜 지역은 구역마다 열쇠가 따로 있고 지도 번호는 raw.map에 있다.
+function Model.Zone(key)
+	local raw = ns.ZONES[key]
+	if not raw or raw.parts then return nil end
+	if zones[key] then return zones[key] end
+	local map = raw.map or key
 	if not frame(map) then return nil end
-	local z = { map = map, name = raw.name, up = raw.up, pins = {}, count = {}, cont = frame(map).c }
+	local z = { key = key, map = map, part = raw.part, name = raw.name, up = raw.up, pins = {}, count = {}, cont = frame(map).c }
 	for i, x, y in raw.pins:gmatch("(%d+) (%d+) (%d+)") do
 		i, x, y = tonumber(i), x / 10000, y / 10000
 		local p = Model.ToWorld(map, x, y)
@@ -58,8 +60,28 @@ function Model.Zone(map)
 		z.pins[#z.pins + 1] = p
 		z.count[i] = (z.count[i] or 0) + 1
 	end
-	zones[map] = z
+	zones[key] = z
 	return z
+end
+
+-- 지도 한 장에 든 구역들. 나뉘지 않은 지역은 하나다.
+function Model.Parts(map)
+	local raw, list = ns.ZONES[map], {}
+	for _, key in ipairs(raw and raw.parts or { map }) do list[#list + 1] = Model.Zone(key) end
+	return list
+end
+
+-- 구역으로 나뉜 지도면 me에서 가장 가까운 구역의 열쇠
+function Model.Part(map, me)
+	local raw = ns.ZONES[map]
+	if not raw.parts then return map end
+	local best, least
+	for _, key in ipairs(raw.parts) do
+		local at = Model.ToWorld(map, ns.ZONES[key].x, ns.ZONES[key].y)
+		local d = me and at and me.c == at.c and dist(me, at) or 0
+		if not best or d < least then best, least = key, d end
+	end
+	return best
 end
 
 -- 동굴 같은 작은 지도에 있으면 자료가 있는 상위 지역을 찾는다.
@@ -356,7 +378,10 @@ local COLORS = {
 function Model.Color(zone, i)
 	if not zone.color then
 		local list = {}
-		for k in pairs(zone.up) do list[#list + 1] = k end
+		-- 한 지도에 함께 그려지는 구역끼리는 같은 색을 쓴다
+		local kinds = {}
+		for _, z in ipairs(zone.part and Model.Parts(zone.map) or { zone }) do for k in pairs(z.up) do kinds[k] = true end end
+		for k in pairs(kinds) do list[#list + 1] = k end
 		table.sort(list, function(a, b)
 			local x, y = Model.NodeValue(a), Model.NodeValue(b)
 			if x ~= y then return x > y end
@@ -382,8 +407,9 @@ end
 
 function Model.Money(c)
 	c = floor(c + 0.5)
-	local g, s = floor(c / 10000), floor(c % 10000 / 100)
-	if g > 0 then return s > 0 and g < 100 and ("%d골 %d은"):format(g, s) or ("%d골"):format(g) end
-	if s > 0 then return ("%d은"):format(s) end
-	return ("%d동"):format(c)
+	local g, s, k = floor(c / 10000), floor(c % 10000 / 100), c % 100
+	if g > 0 then return s > 0 and g < 100 and ("%d골드 %d실버"):format(g, s) or ("%d골드"):format(g) end
+	if s >= 10 or s > 0 and k == 0 then return ("%d실버"):format(s) end
+	if s > 0 then return ("%d실버 %d쿠퍼"):format(s, k) end
+	return ("%d쿠퍼"):format(c)
 end

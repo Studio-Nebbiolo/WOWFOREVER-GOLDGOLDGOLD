@@ -154,13 +154,13 @@
 
   /* ---------- 낚시 ---------- */
   const FISH = window.FISH_DATA, casts = () => num('fish-casts', 1, 400, 180);
-  // 1개를 팔아 남는 코퍼. 상자와 조개는 열어서 나온 것을 파는 값이고, 요리는 상인 양념값을 뺀다.
+  // 1개를 팔아 남는 쿠퍼. 상자와 조개는 열어서 나온 것을 파는 값이고, 요리는 상인 양념값을 뺀다.
   const netOf = (id) => (FISH.open[id] ? Object.entries(FISH.open[id].items).reduce((s, [k, pct]) => s + (saleNow(+k) || 0) * KEEP * pct / 100, 0) : (saleNow(+id) || 0) * KEEP);
   const cookedOf = (id) => {
     const [dish, extra] = FISH.cook[id] || [], sale = dish && saleNow(dish);
     return sale ? sale * KEEP - extra.reduce((s, x) => s + Math.min(state.prices[x]?.minBuyout ?? Infinity, vendor(x)), 0) : null;
   };
-  // 지역마다 시간당 코퍼와, 많이 버는 순으로 늘어놓은 낚이는 것
+  // 지역마다 시간당 쿠퍼와, 많이 버는 순으로 늘어놓은 낚이는 것
   const fishZones = () => FISH.zones.map((z) => {
     const list = Object.entries(z.items).map(([id, pct]) => { const n = casts() * pct / 100; return { id: +id, n, v: n * netOf(id) }; }).sort((a, b) => b.v - a.v);
     return { z, list, total: list.reduce((s, x) => s + x.v, 0) };

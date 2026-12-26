@@ -68,7 +68,7 @@
     const stack = [{ lo: new Array(n).fill(0), hi: top, bound: Infinity }];
     while (stack.length && nodes < maxNodes) {
       const { lo, hi, bound } = stack.pop();
-      if (bound <= bestV + 0.5) continue; // 1코퍼 미만 차이는 같은 답으로 본다
+      if (bound <= bestV + 0.5) continue; // 1쿠퍼 미만 차이는 같은 답으로 본다
       const rest = b.map((v, i) => v - A[i].reduce((s, a, j) => s + a * lo[j], 0));
       if (rest.some((v) => v < 0)) continue;
       nodes++;

@@ -95,12 +95,14 @@ function ns.InstallMap()
 	local ring, ring2 = newRing(NOW), newRing(THEN)
 
 	local function draw(map)
-		local zone = ns.db.pins ~= false and Model.Zone(map)
 		local w, h = canvas:GetWidth(), canvas:GetHeight()
 		local scale = canvas:GetEffectiveScale() / UIParent:GetEffectiveScale()
 		pins.Reset(); lines.Reset(); ring:Hide(); ring2:Hide()
-		if zone then
-			local set, now = shownSet(map, zone), GetTime()
+		for _, zone in ipairs(ns.db.pins ~= false and Model.Parts(map) or {}) do
+			-- 채집하는 동안에는 같은 지도의 다른 구역은 감춘다
+			local active = ns.char.session and ns.zone
+			local hide = active and active ~= zone and active.map == map
+			local set, now = hide and {} or shownSet(zone.key, zone), GetTime()
 			for _, p in ipairs(zone.pins) do
 				if set[p.i] and (p.sure or not p.temp) then
 					pins.Get():Set(zone, p, 10 / scale, alpha(zone, p, now), p.x * w, -p.y * h, "TOPLEFT")

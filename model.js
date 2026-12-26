@@ -56,7 +56,7 @@
     return seen.get(key);
   }
 
-  // 채집 1회의 경매장 수령액(코퍼, 수수료 5% 제외 후)
+  // 채집 1회의 경매장 수령액(쿠퍼, 수수료 5% 제외 후)
   function nodeValue(slug, herb, price, rare) {
     const own = price(herb.id) || 0;
     let v = own * perNode(slug, herb);
