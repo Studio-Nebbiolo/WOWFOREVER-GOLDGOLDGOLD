@@ -413,14 +413,16 @@ function ns.SetTarget(p, me)
 end
 
 --[[ from에서 다음에 갈 곳을 정해 done(p)로 알린다. 확인된 자리가 있으면 그중 걸어서 가장 가까운 곳,
-     없으면 예측한 자리 가운데 하나다. 후보까지 실제로 걷는 거리를 재 보고 정한다. ]]
-local function decide(from, skip, ahead, done)
+     없으면 예측한 자리 가운데 하나다. 후보까지 실제로 걷는 거리를 재 보고 정한다.
+     first가 있으면 재기 전에 직선 거리로 고른 곳을 먼저 알린다. ]]
+local function decide(from, skip, ahead, done, first)
 	local s, zone, now, opt = ns.char.session, ns.zone, GetTime(), ns.Options()
 	-- 미리 정할 때는 지금 자리에 도착할 때쯤의 확률로 본다
 	if ahead then now = now + (guide.left or 0) / (Model.BASE_SPEED * opt.mount) end
 	local sure = Model.Sure(zone, s.set, from, skip)
 	local list = sure[1] and sure or Model.Candidates(zone, s.set, from, now, opt, skip)
 	if not list[1] then return done(nil) end
+	if first then first(list[1]) end
 	Router.Costs(zone, from, list, function(costs)
 		local best = list[1]
 		if costs and sure[1] then
@@ -450,7 +452,8 @@ local function lookAhead()
 	end)
 end
 
--- 다음에 나올 만한 자리를 고른다. 미리 찾아 둔 곳이 있으면 그리로, 없으면 후보까지 실제로 걷는 거리를 재 보고 정한다.
+--[[ 다음에 나올 만한 자리를 고른다. 미리 찾아 둔 곳이 있으면 그리로 간다. 없으면 직선 거리로 고른 곳을 바로 안내하고,
+     후보까지 걷는 거리를 다 재면 더 나은 곳으로 바꾼다. 그사이 이미 도착했으면 바꾸지 않는다. ]]
 function choose(me, skip)
 	local ready = guide.after
 	local found = Model.Sure(ns.zone, ns.char.session.set, me, skip)[1]
@@ -462,11 +465,14 @@ function choose(me, skip)
 		return ns.Changed()
 	end
 	ns.Forget()
-	guide.choosing = true
-	local mine = turn
+	local mine
 	decide(me, skip, false, function(p)
 		if mine ~= turn then return end
-		if p then ns.SetTarget(p, ns.Me() or me) else guide.choosing = nil end
+		guide.choosing = nil
+		if p and p ~= guide.target and not guide.near then ns.SetTarget(p, ns.Me() or me) end
+	end, function(p)
+		ns.SetTarget(p, me)
+		guide.choosing, mine = true, turn
 	end)
 end
 
@@ -524,8 +530,7 @@ local function tick(dt)
 	end
 	local p = guide.target
 	if not p then
-		if not guide.choosing then choose(me) end
-		return
+		return choose(me)
 	end
 	local d = Model.Dist(me, p)
 	local left, off
@@ -536,8 +541,8 @@ local function tick(dt)
 	-- 미리 정한 자리를 그사이 지나쳐 비었거나 답이 오지 않으면 다시 찾는다
 	local after = guide.after
 	if after and (after.p and (after.p.seen or 0) > after.at or not after.p and now - after.at > 15) then guide.after, after = nil, nil end
-	-- 지금 갈 길을 먼저 찾고 나서 시작한다
-	if not after and (guide.follow or now - (guide.asked or 0) > 3) then lookAhead() end
+	-- 지금 갈 곳과 길이 정해지고 나서 시작한다
+	if not after and not guide.choosing and (guide.follow or now - (guide.asked or 0) > 3) then lookAhead() end
 	if here then
 		guide.near = true
 		guide.dwell = busy and 0 or (guide.dwell or 0) + dt

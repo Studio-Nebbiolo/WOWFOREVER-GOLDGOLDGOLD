@@ -9,7 +9,7 @@ local Router = {}
 ns.Router = Router
 
 local OWNER = "ForeverHerb"
-local WAIT = 8 -- 초. 이만큼 답이 없으면 포기한다.
+local WAIT, QUICK = 8, 2 -- 초. 이만큼 답이 없으면 포기한다. QUICK은 지금 갈 곳을 고르느라 거리를 잴 때
 
 local function spf()
 	local api = ShortestPathForever and ShortestPathForever.API
@@ -35,7 +35,7 @@ function Router.Name()
 end
 
 local live = {} -- 종류별 진행 중인 요청
-local function request(kind, start, done)
+local function request(kind, start, done, wait)
 	Router.Cancel(kind)
 	local r = { over = false }
 	live[kind] = r
@@ -48,7 +48,7 @@ local function request(kind, start, done)
 	local ok, cancel = pcall(start, finish)
 	if not ok then return finish(nil) end
 	r.cancel = cancel
-	C_Timer.After(WAIT, function()
+	C_Timer.After(wait or WAIT, function()
 		if r.over then return end
 		if r.cancel then pcall(r.cancel) end
 		finish(nil)
@@ -169,7 +169,7 @@ function Router.Costs(zone, from, pins, done, ahead)
 			local job = e.FindMany(zone.cont, { x = from.n, y = from.w, z = from.z }, targets, read, options(e, zone.cont, safe))
 			return function() e.Cancel(job) end
 		end, finish)
-	end, function(costs) done(costs or any and out or nil) end)
+	end, function(costs) done(costs or any and out or nil) end, not ahead and QUICK or nil)
 end
 
 ---------------------------------------------------------------------------
