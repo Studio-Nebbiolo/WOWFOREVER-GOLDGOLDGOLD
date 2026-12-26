@@ -572,13 +572,36 @@ local function marketLines(tip, data)
 		a, b = Model.Money(a), Model.Money(b)
 		return a == b and a or a .. " ~ " .. b
 	end
-	local hours = math.floor((GetServerTime() - ns.PRICE_TIME) / 3600)
+	local hours = ns.PriceAge()
 	local old = hours >= 24 and (" (%d일 전 시세)"):format(hours / 24) or hours >= 2 and (" (%d시간 전 시세)"):format(hours) or ""
 	tip:AddDoubleLine("7일 가격 범위", range(low, high), 1, 0.82, 0.2, 1, 1, 1)
 	tip:AddDoubleLine("현재 가격 범위" .. old, min and range(min, mid) or "매물 없음", 1, 0.82, 0.2, 1, 1, 1)
 	local have = min and C_Item.GetItemCount(id, true) -- 가방과 은행
 	if have and not secret(have) and have > 0 then
 		tip:AddDoubleLine(("가진 %d개를 최저가에 팔면"):format(have), Model.Money(min * have), 1, 0.82, 0.2, 1, 1, 1)
+	end
+end
+
+--[[ 시세 불러오기. 게임은 화면을 다시 불러올 때만 시세 파일을 읽으므로 /reload를 대신 해 준다. 파일은 이 PC의 예약 작업이 새로 받아 둔다.
+     다시 불러온 뒤 시세가 바뀌었는지 알려 주려고 지금 시세의 시각을 적어 둔다. ]]
+function ns.LoadPrices()
+	if InCombatLockdown() then ns.Print("전투가 끝난 뒤에 눌러 주세요.") return end
+	ns.db.asked = { ns.PRICE_TIME, ns.PRICE_DATE }
+	ReloadUI()
+end
+
+function ns.PriceAge() return math.max(0, math.floor((GetServerTime() - ns.PRICE_TIME) / 3600)) end
+
+local function answer()
+	local was = ns.db.asked
+	ns.db.asked = nil
+	if not was then return end
+	if ns.PRICE_TIME ~= was[1] then
+		ns.Print(("경매장 시세를 불러왔습니다: %s → |cff80d95c%s|r"):format(was[2], ns.PRICE_DATE))
+	elseif ns.PriceAge() >= 3 then
+		ns.Print(("새 시세가 없습니다. 지금 것은 %s 시세(%d시간 전)입니다. 이 PC의 시세 자동 갱신이 멈췄을 수 있습니다."):format(ns.PRICE_DATE, ns.PriceAge()))
+	else
+		ns.Print(("이미 최신 시세입니다(%s). 새 시세는 1시간에 한 번쯤 나옵니다."):format(ns.PRICE_DATE))
 	end
 end
 
@@ -605,6 +628,7 @@ function on.PLAYER_LOGIN()
 	ns.BuildWindow()
 	ns.InstallMap()
 	TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, marketLines)
+	answer()
 end
 
 -- 접속하거나 지역을 옮긴 직후에는 지도 자료가 늦게 준비되기도 해 조금 뒤에 읽는다.
@@ -640,7 +664,7 @@ f:SetScript("OnUpdate", function(_, dt)
 	if ns.char then tick(step) end
 end)
 
-local commands = { ["시작"] = "Start", ["멈춤"] = "Pause", ["건너뛰기"] = "Skip", ["없음"] = "Skip", ["끝"] = "Finish" }
+local commands = { ["시작"] = "Start", ["멈춤"] = "Pause", ["건너뛰기"] = "Skip", ["없음"] = "Skip", ["끝"] = "Finish", ["시세"] = "LoadPrices" }
 SLASH_FOREVERHERB1, SLASH_FOREVERHERB2 = "/약초", "/fherb"
 SlashCmdList.FOREVERHERB = function(text)
 	local name = commands[strtrim(text or "")]

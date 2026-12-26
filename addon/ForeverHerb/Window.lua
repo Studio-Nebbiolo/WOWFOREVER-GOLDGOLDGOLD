@@ -4,6 +4,7 @@ local Model, guide = ns.Model, ns.guide
 
 local WIDTH = 304
 local GOLD, GRAY, GREEN, WHITE = { 1, 0.82, 0.2 }, { 0.62, 0.62, 0.62 }, { 0.5, 0.85, 0.36 }, { 1, 1, 1 }
+local OLD = { 1, 0.6, 0.36 }
 local MOUNTS = { { 1, "도보" }, { 1.6, "탈것 60%" }, { 2, "탈것 100%" } }
 local MINUTES = { 30, 60, 90, 120 }
 
@@ -301,7 +302,7 @@ local function drawClock()
 	end
 	win.note:SetText(table.concat(lines, "\n"))
 	-- 상대 진영 마을 경고가 붙으면 한 줄 늘린다
-	win:SetHeight(win.list + (s.running and guide.target and not guide.idle and not guide.state and guide.hostile and 162 or 146))
+	win:SetHeight(win.list + (s.running and guide.target and not guide.idle and not guide.state and guide.hostile and 188 or 172))
 end
 
 function ns.Refresh()
@@ -312,10 +313,12 @@ function ns.Refresh()
 	win.note:ClearAllPoints()
 	win.note:SetPoint("TOPLEFT", 12, y - 6)
 	win.list = -y
-	win:SetHeight(-y + 138)
+	win:SetHeight(-y + 164)
 	drawClock()
 	win.legend:ClearAllPoints()
-	win.legend:SetPoint("BOTTOMLEFT", 12, ns.char.session and 40 or 66)
+	win.legend:SetPoint("BOTTOMLEFT", 12, ns.char.session and 66 or 92)
+	-- 두 시간 넘게 지난 시세는 주황색으로 적는다
+	win.date:SetTextColor(unpack(ns.PriceAge() >= 2 and OLD or GRAY))
 	win.legend:SetShown(n > 0)
 end
 
@@ -382,7 +385,7 @@ function ns.BuildWindow()
 		ns.char.harvest = ((ns.char.harvest or 0) + 1) % 6
 		ns.Reckon()
 	end)
-	win.harvest:SetPoint("BOTTOMLEFT", 12, 10)
+	win.harvest:SetPoint("BOTTOMLEFT", 12, 36)
 	win.harvest:SetScript("OnEnter", function(self)
 		local tip = ForeverHerbTooltip
 		tip.owner = self
@@ -395,20 +398,33 @@ function ns.BuildWindow()
 	win.harvest:SetScript("OnLeave", function(self) ns.PotionTip(self) end)
 	win.start = button(win, "채집 시작", WIDTH - 24 - 88, function() ns.Start() end)
 	win.start:SetPoint("LEFT", win.harvest, "RIGHT", 8, 0)
-	win.minutes:SetPoint("BOTTOMLEFT", 12, 36)
+	win.minutes:SetPoint("BOTTOMLEFT", 12, 62)
 	win.mount:SetPoint("LEFT", win.minutes, "RIGHT", 8, 0)
 	win.advise:SetPoint("LEFT", win.mount, "RIGHT", 8, 0)
 
 	win.pause = button(win, "멈춤", (WIDTH - 40) / 3, function() ns.Pause() end)
 	win.skip = button(win, "여기 없음", (WIDTH - 40) / 3, function() ns.Skip() end)
 	win.finish = button(win, "끝내기", (WIDTH - 40) / 3, function() ns.Finish() end)
-	win.pause:SetPoint("BOTTOMLEFT", 12, 10)
+	win.pause:SetPoint("BOTTOMLEFT", 12, 36)
 	win.skip:SetPoint("LEFT", win.pause, "RIGHT", 8, 0)
 	win.finish:SetPoint("LEFT", win.skip, "RIGHT", 8, 0)
 
-	local date = text(win, nil, GRAY)
-	date:SetPoint("TOPRIGHT", -34, -13)
-	date:SetText("시세 " .. ns.PRICE_DATE)
+	win.prices = button(win, "경매장 시세 불러오기", WIDTH - 24, function() ns.LoadPrices() end)
+	win.prices:SetPoint("BOTTOMLEFT", 12, 10)
+	win.prices:SetScript("OnEnter", function(self)
+		local tip = ForeverHerbTooltip
+		tip.owner = self
+		tip:SetOwner(self, "ANCHOR_LEFT")
+		tip:AddLine("경매장 시세 불러오기", unpack(GOLD))
+		tip:AddLine(("지금 시세: %s (%s)"):format(ns.PRICE_DATE, ns.PriceAge() > 0 and ns.PriceAge() .. "시간 전" or "1시간 이내"), 1, 1, 1)
+		tip:AddLine("이 PC가 받아 둔 가장 새 시세를 읽습니다.", 1, 1, 1)
+		tip:AddLine("화면을 다시 불러오며(/reload), 채집 기록은 그대로 이어집니다.", 1, 1, 1)
+		tip:Show()
+	end)
+	win.prices:SetScript("OnLeave", function(self) ns.PotionTip(self) end)
+	win.date = text(win, nil, GRAY)
+	win.date:SetPoint("TOPRIGHT", -34, -13)
+	win.date:SetText("시세 " .. ns.PRICE_DATE)
 
 	win:SetShown(ns.db.shown == true)
 	ns.db.arrowAt = nil -- 예전 판의 화살표 위치
