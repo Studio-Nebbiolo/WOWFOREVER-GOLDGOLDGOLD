@@ -440,13 +440,16 @@ function Model.Market(id)
 	end
 end
 
+-- 금액은 게임의 동전 그림으로 적는다. 크기 0은 글자 높이에 맞춘다는 뜻이다
+local function coin(name) return "%d|TInterface\\MoneyFrame\\UI-" .. name .. "Icon:0:0:2:0|t" end
+local G, S, K = coin("Gold"), coin("Silver"), coin("Copper")
 function Model.Money(c)
 	c = floor(c + 0.5)
 	local g, s, k = floor(c / 10000), floor(c % 10000 / 100), c % 100
-	if g > 0 then return s > 0 and g < 100 and ("%d골드 %d실버"):format(g, s) or ("%d골드"):format(g) end
-	if s >= 10 or s > 0 and k == 0 then return ("%d실버"):format(s) end
-	if s > 0 then return ("%d실버 %d쿠퍼"):format(s, k) end
-	return ("%d쿠퍼"):format(c)
+	if g > 0 then return s > 0 and g < 100 and (G .. " " .. S):format(g, s) or G:format(g) end
+	if s >= 10 or s > 0 and k == 0 then return S:format(s) end
+	if s > 0 then return (S .. " " .. K):format(s, k) end
+	return K:format(c)
 end
 
 ---------------------------------------------------------------------------

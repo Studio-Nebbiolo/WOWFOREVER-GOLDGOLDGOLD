@@ -281,7 +281,7 @@ local function afterLine(s)
 end
 
 -- 목표 금액은 줄이 넘치지 않게 10골드부터 골드까지만 적는다
-local function goal(c) return c >= 1e5 and ("%d골드"):format(c / 1e4 + 0.5) or Model.Money(c) end
+local function goal(c) return Model.Money(c >= 1e5 and math.floor(c / 1e4 + 0.5) * 1e4 or c) end
 
 -- 0.5초마다 바뀌는 글자
 local function drawClock()
