@@ -11,6 +11,7 @@ local ARRIVE = 15      -- 미터. 이 안에 들어오면 도착
 local PASS = 20        -- 지나가면서 확인했다고 보는 거리
 local DWELL = 1.5      -- 초. 도착해서 이만큼 캐지 않으면 빈 자리로 보고 다음을 가리킨다(그 뒤에 캐도 기록된다)
 local AHEAD = 90       -- 미터. 이만큼 남으면 그다음 자리와 길을 미리 찾는다
+local IDLE = 60        -- 초. 이만큼 제자리에 있으면 딴짓으로 보고 시간을 멈춘다
 local STRAY = 35       -- 길에서 이만큼 벗어나면 다시 찾는다
 
 local function secret(v) return issecretvalue and issecretvalue(v) or false end
@@ -119,7 +120,31 @@ end
 ---------------------------------------------------------------------------
 
 local guide = {}
-ns.guide = guide -- { target, follow, hostile, state }
+ns.guide = guide -- { target, follow, hostile, state, idle }
+
+--[[ 딴짓한 시간 빼기. still은 마지막으로 움직인 곳과 그 뒤로 흐른 채집 시간이다. IDLE초를 넘기면 그만큼을 채집 시간에서 빼고,
+     움직이거나 캐거나 싸울 때까지 시간을 세지 않는다. 던전이나 다른 대륙에 가 있는 것도 채집을 쉬는 것으로 본다. ]]
+local still = { spent = 0 }
+local function wake() still.n, still.spent, guide.idle = nil, 0, nil end
+local function resting(s, me, busy, dt)
+	local here = me and me.c == ns.zone.cont and me or nil
+	if busy or here and (not still.n or Model.Dist(here, still) > 3) then
+		local was = guide.idle
+		wake()
+		if here then still.n, still.w = here.n, here.w end
+		if was then ns.Changed() end
+		return false
+	end
+	if guide.idle then return true end
+	if still.spent + dt < IDLE then
+		still.spent = still.spent + dt
+		return false
+	end
+	s.elapsed = math.max(0, s.elapsed - still.spent)
+	guide.idle = true
+	ns.Changed()
+	return true
+end
 
 function ns.Start()
 	local d = ns.draft
@@ -138,6 +163,38 @@ function ns.Start()
 	ns.Print(("%s에서 채집을 시작합니다. 목표 %d분, %s."):format(d.zone.name, ns.db.minutes, Model.Money(d.est.gold * hours)))
 end
 
+--[[ /reload나 접속 종료 뒤에도 비운 자리와 확인된 자리를 잊지 않게 적어 둔다. 게임 시계(GetTime)는 컴퓨터를 껐다 켜면
+     처음부터 다시 세므로 "몇 초 전"과 저장한 시각을 함께 적는다. 자리 번호는 자료(Data.lua)의 순서다. ]]
+local function remember()
+	local s, zone, now = ns.char and ns.char.session, ns.zone, GetTime()
+	if not s or not zone then return end
+	local saved = { at = time(), began = math.floor(now - zone.began), pins = 0, seen = {}, sure = {}, temp = {} }
+	for k, p in ipairs(zone.pins) do
+		if p.temp then
+			if p.sure then saved.temp[#saved.temp + 1] = { p.i, p.n, p.w, math.floor(now - p.sure) } end
+		else
+			saved.pins = k
+			if p.seen then saved.seen[k] = math.floor(now - p.seen) end
+			if p.sure then saved.sure[k] = math.floor(now - p.sure) end
+		end
+	end
+	s.saved = saved
+end
+
+local function recall(s, zone)
+	local saved = s.saved
+	s.saved = nil
+	if not saved then return end
+	local gap = time() - saved.at
+	-- 한 시간 넘게 쉬었거나 자리 자료가 바뀌었으면 옛 기록은 쓸모가 없다
+	if gap < 0 or gap > 3600 or saved.pins ~= #zone.pins then return end
+	local past = GetTime() - gap
+	zone.began = past - saved.began
+	for k, ago in pairs(saved.seen) do zone.pins[k].seen = past - ago end
+	for k, ago in pairs(saved.sure) do zone.pins[k].sure = past - ago end
+	for _, t in ipairs(saved.temp) do Model.Add(zone, t[1], { n = t[2], w = t[3], c = zone.cont }).sure = past - t[4] end
+end
+
 -- 시작하거나 다시 불러온 기록으로 안내를 켠다.
 function ns.Begin()
 	local s = ns.char.session
@@ -145,6 +202,8 @@ function ns.Begin()
 	if not zone then return end
 	ns.zone = zone
 	zone.lap, zone.began = s.lap, GetTime()
+	recall(s, zone)
+	wake()
 	Router.Load()
 	if s.running and not Router.Name() then
 		ns.Print("길찾기 애드온(Shortest Path Forever 또는 Polestar)이 없어 직선 방향으로 안내합니다.")
@@ -157,6 +216,7 @@ function ns.Pause()
 	local s = ns.char.session
 	if not s then return end
 	if s.done then s.done, s.running, s.seconds = nil, true, s.seconds + 1800 else s.running = not s.running end
+	wake()
 	ns.Forget()
 	ns.Changed()
 end
@@ -354,6 +414,9 @@ end
 local function tick(dt)
 	local s = ns.char.session
 	if not s or not s.running or not ns.zone then return end
+	local me, zone, now = ns.Me(), ns.zone, GetTime()
+	local busy = casting or looting or InCombatLockdown()
+	if resting(s, me, busy, dt) then return end
 	s.elapsed = s.elapsed + dt
 	if s.elapsed >= s.seconds then
 		s.elapsed, s.running, s.done = s.seconds, false, true
@@ -362,10 +425,8 @@ local function tick(dt)
 		ns.Print(("목표 시간이 끝났습니다. 번 금액 %s / 목표 %s."):format(Model.Money(ns.Earned()), Model.Money(s.goalGold)))
 		return ns.Changed()
 	end
-	local me, zone, now = ns.Me(), ns.zone, GetTime()
 	guide.state = not me and "위치를 읽을 수 없는 곳입니다" or me.c ~= zone.cont and (zone.name .. "로 돌아가면 다시 안내합니다") or nil
 	if guide.state then return end
-	local busy = casting or looting or InCombatLockdown()
 	if not busy then
 		for _, p in ipairs(zone.pins) do
 			-- 확인한 지 5분이 지나면 누가 캐 갔을 수 있으므로 예상 자리로 되돌린다
@@ -434,6 +495,7 @@ local function arrive()
 		end
 	end)
 end
+on.PLAYER_LOGOUT = remember -- /reload 때도 불린다
 on.PLAYER_ENTERING_WORLD = arrive
 on.ZONE_CHANGED_NEW_AREA = arrive
 function on.SKILL_LINES_CHANGED() if ns.db and ns.WindowShown and ns.WindowShown() and not ns.char.session then ns.Prepare() end end

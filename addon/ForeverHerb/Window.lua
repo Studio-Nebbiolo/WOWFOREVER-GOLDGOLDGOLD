@@ -174,6 +174,7 @@ end
 -- 다음에 갈 곳 한 줄
 local function nextLine(s)
 	if not s.running then return "" end
+	if guide.idle then return "|cffffd133움직이면 이어서 셉니다|r" end
 	local p = guide.target
 	if guide.state or not p then return "|cff9a9a9a" .. (guide.state or "다음 자리를 찾는 중…") .. "|r" end
 	return ("다음: |cffffffff%s|r %s%s%s"):format(ns.ITEMS[p.i].name, guide.near and "이 근처" or ("%dm"):format(guide.left or 0),
@@ -185,7 +186,7 @@ local function drawClock()
 	local s = ns.char.session
 	if not s then return end
 	local earned = ns.Earned()
-	win.sub:SetText(("%s / %s  ·  %s%s"):format(clock(s.elapsed), clock(s.seconds), win.done or "", s.done and "  ·  끝" or not s.running and "  ·  멈춤" or ""))
+	win.sub:SetText(("%s / %s  ·  %s%s"):format(clock(s.elapsed), clock(s.seconds), win.done or "", s.done and "  ·  끝" or not s.running and "  ·  멈춤" or guide.idle and "  ·  |cffffd133자동 멈춤|r" or ""))
 	win.bar:SetValue(s.elapsed / s.seconds)
 	local lines = { nextLine(s), ("번 금액 |cffffd133%s|r / 목표 %s"):format(Model.Money(earned), Model.Money(s.goalGold)) }
 	-- 처음 몇 분은 속도가 크게 흔들리므로 3분부터 보여 준다
@@ -195,7 +196,7 @@ local function drawClock()
 	end
 	win.note:SetText(table.concat(lines, "\n"))
 	-- 상대 진영 마을 경고가 붙으면 한 줄 늘린다
-	win:SetHeight(win.list + (s.running and guide.target and not guide.state and guide.hostile and 130 or 114))
+	win:SetHeight(win.list + (s.running and guide.target and not guide.idle and not guide.state and guide.hostile and 130 or 114))
 end
 
 function ns.Refresh()
