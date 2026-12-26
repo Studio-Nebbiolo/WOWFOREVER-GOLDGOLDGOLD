@@ -4,7 +4,7 @@
 const fs = require('fs');
 const path = require('path');
 global.window = {};
-require('./data.js'); require('./ore.js');
+require('./data.js'); require('./ore.js'); require('./mats.js'); require('./items.js'); require('./recipes.js');
 const { route } = require('./route.js');
 const { split } = require('./split.js');
 const H = window.HERB_DATA, O = window.ORE_DATA;
@@ -61,6 +61,47 @@ function data() {
   console.log('자리', count);
 }
 
+// AHledger의 시세표: 7일 중간값을 읽는다(app.js의 parseTable과 같은 형식)
+async function week(side) {
+  const lines = (await (await fetch(`https://api.ahledger.com/v1/pricetable/forever.pvp.${side}.kr`)).text()).split('\n');
+  if (!lines[0].startsWith('AHL1')) throw new Error('AHledger 시세 형식이 바뀌었습니다');
+  return Object.fromEntries(lines.slice(1).map((l) => l.split(':')).filter((x) => x[4]).map((x) => [x[0], +x[4]]));
+}
+const slugOf = (n) => n.toLowerCase().replace(/'/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
+/* 캘 수 있는 약초가 하나라도 들어가는 연금술 도안과, 진영별 판매가와 재료값.
+   규칙은 사이트(app.js의 reprice, saleNow, buyNow)와 같다. */
+async function recipes(factions, names) {
+  const API = 'https://api.ahledger.com/v1/crafting/forever.pvp.';
+  const dug = new Set(items.filter((h) => h.kind === 'herb').flatMap((h) => [h.id, ...h.extra.map((e) => e[0])])), list = new Map();
+  let shop = '', sell = '';
+  for (const [side, name] of [['alliance', 'Alliance'], ['horde', 'Horde']]) {
+    const f = factions[side], old = await week(side), craft = (await (await fetch(`${API}${side}.kr?profession=Alchemy`)).json()).recipes, sale = {}, buy = {};
+    for (const r of craft) {
+      if (!r.reagents.some((x) => dug.has(x.id))) continue;
+      const id = r.result.id, slug = slugOf(r.result.name), [low, , listed] = f[id] || [];
+      list.set(r.recipe.spellId, { id, slug, spell: r.recipe.spellId, name: H.ko[slug] || r.result.name, skill: window.HERB_RECIPES[slug]?.skill ?? r.recipe.skillRequired ?? 0,
+        made: (r.result.qtyMin + r.result.qtyMax) / 2 || 1, time: window.HERB_CAST[r.recipe.spellId] || 3, use: r.reagents.map((x) => [x.id, x.qty]) });
+      if (low > 0 && listed >= 10) sale[id] = [Math.round(Math.min(low, old[id] || low)), low, listed];
+      for (const x of r.reagents) {
+        const [min, median, n = 0] = f[x.id] || [], shopAt = window.HERB_MATS[x.id]?.vendor;
+        // 최저가가 중간값의 절반도 안 되면 한두 개뿐인 헐값 매물로 보고 중간값을 쓴다
+        const now = n >= 10 ? (median && min < median / 2 ? median : min) : n ? median : null;
+        if (shopAt) buy[x.id] = [n >= 200 && now ? Math.min(now, shopAt) : shopAt];
+        else if (now) buy[x.id] = [Math.round(now), n];
+        names[x.id] ||= H.ko[slugOf(x.name)] || window.ITEM_NAMES?.[x.id] || x.name;
+      }
+    }
+    const lua = (o) => Object.entries(o).map(([id, v]) => `[${id}] = { ${v.join(', ')} }`).join(', ');
+    sell += `\t${name} = { ${lua(sale)} },\n`; shop += `\t${name} = { ${lua(buy)} },\n`;
+    console.log(name, '물약 시세', Object.keys(sale).length, '재료', Object.keys(buy).length);
+  }
+  return `\n-- 연금술 도안: made는 한 번에 나오는 개수, time은 만드는 시간(초), 그 뒤는 { 재료, 개수 }\nns.RECIPES = {\n${[...list.values()].map((r) =>
+    `\t{ id = ${r.id}, spell = ${r.spell}, name = ${q(r.name)}, skill = ${r.skill}, made = ${r.made}, time = ${r.time}, ${r.use.map((u) => `{ ${u.join(', ')} }`).join(', ')} },\n`).join('')}}`
+    + `\n-- 물약: { 계산에 쓰는 값(7일 중간값과 최저가 중 낮은 쪽), 지금 최저가, 등록 수 }. 등록이 10개 미만이면 뺀다\nns.SALE = {\n${sell}}`
+    + `\n-- 재료 사는 값: { 값, 살 수 있는 개수 }. 개수가 없으면 상인이 판다\nns.BUY = {\n${shop}}\n`;
+}
+
 async function prices() {
   const j = await (await fetch(PRICES)).json();
   const ids = [...new Set(items.flatMap((h) => [h.id, ...h.extra.map((e) => e[0])]))];
@@ -74,7 +115,8 @@ async function prices() {
     console.log(name, have.length + '/' + ids.length, '시세 없음:', ids.filter((id) => !have.includes(id)).join(' ') || '-');
   }
   const ko = Object.fromEntries(ids.map((id) => [id, items.find((h) => h.id === id)?.name || NAMES[id] || H.ko?.[id]]).filter((e) => e[1]));
-  s += `}\nns.NAMES = { ${Object.entries(ko).map(([id, n]) => `[${id}] = ${q(n)}`).join(', ')} }\n`;
+  const craft = await recipes(j.factions, ko);
+  s += `}\nns.NAMES = { ${Object.entries(ko).map(([id, n]) => `[${id}] = ${q(n)}`).join(', ')} }\n` + craft;
   fs.writeFileSync(path.join(OUT, 'Prices.lua'), s);
   console.log('시세 시각', stamp);
 }

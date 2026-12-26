@@ -56,7 +56,7 @@ local function row(k)
 	r.check = CreateFrame("CheckButton", nil, r, "UICheckButtonTemplate")
 	r.check:SetSize(20, 20)
 	r.check:SetPoint("LEFT", -2, 0)
-	r.check:SetScript("OnClick", function(self) ns.Pick(r.i, self:GetChecked()) end)
+	r.check:SetScript("OnClick", function(self) if r.potion then ns.Recipe(r.potion.spell, self:GetChecked()) else ns.Pick(r.i, self:GetChecked()) end end)
 	r.icon = r:CreateTexture(nil, "ARTWORK")
 	r.icon:SetSize(16, 16)
 	r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
@@ -70,6 +70,8 @@ local function row(k)
 	r.value:SetPoint("RIGHT", 0, 0)
 	r.value:SetJustifyH("RIGHT")
 	r.name:SetPoint("RIGHT", r.value, "LEFT", -4, 0)
+	r:SetScript("OnEnter", function() if r.potion then ns.PotionTip(r, r.potion, r.plan) end end)
+	r:SetScript("OnLeave", function() ns.PotionTip(r) end)
 	rows[k] = r
 	return r
 end
@@ -79,6 +81,8 @@ local function fill(k, y, id, name, value, color, dot, check)
 	local r = row(k)
 	r:ClearAllPoints()
 	r:SetPoint("TOPLEFT", 12, y)
+	r.potion, r.plan = nil, nil
+	r:EnableMouse(false)
 	r.check:SetShown(check ~= nil)
 	if check ~= nil then r.check:SetChecked(check) end
 	r.icon:ClearAllPoints()
@@ -92,6 +96,71 @@ local function fill(k, y, id, name, value, color, dot, check)
 	r.value:SetTextColor(unpack(color))
 	r:Show()
 	return y - 20
+end
+
+-- 물약 툴팁: 개당 시세와 들어가는 재료, 사야 할 것
+function ns.PotionTip(owner, r, made)
+	local tip = ForeverHerbTooltip
+	if not r then
+		if tip.owner == owner then tip.owner = nil; tip:Hide() end
+		return
+	end
+	local sale = Model.Sale(r.id)
+	local function icon(id) return ("|T%s:16|t "):format(C_Item.GetItemIconByID(id) or 134400) end
+	tip.owner = owner
+	tip:SetOwner(owner, "ANCHOR_LEFT")
+	tip:AddLine(icon(r.id) .. r.name, unpack(GOLD))
+	if sale then
+		tip:AddDoubleLine("지금 최저가", "개당 " .. Model.Money(sale[2]), 1, 1, 1, 1, 0.82, 0.2)
+		if sale[1] < sale[2] then tip:AddDoubleLine("평소 시세(7일)로 계산", "개당 " .. Model.Money(sale[1]), 1, 0.6, 0.36, 1, 0.6, 0.36) end
+		tip:AddDoubleLine("경매장에 올라온 수", ("%d개"):format(sale[3]), 0.62, 0.62, 0.62, 0.62, 0.62, 0.62)
+	end
+	tip:AddLine(" ")
+	tip:AddLine(("재료 (연금술 %d)"):format(r.skill), unpack(GOLD))
+	for _, x in ipairs(r) do
+		local each, _, vendor = Model.Buy(x[1])
+		tip:AddDoubleLine(("%s%s %d개"):format(icon(x[1]), ns.NAMES[x[1]] or "?", x[2]), each and (vendor and "상인 " or "경매장 ") .. Model.Money(each) or "매물 없음", 1, 1, 1, 0.62, 0.62, 0.62)
+	end
+	if made then
+		tip:AddLine(" ")
+		tip:AddLine(("%d개 만들려면"):format(made.n), unpack(GOLD))
+		local cost = 0
+		for _, x in ipairs(r) do
+			local own, buy = made.used[x[1]], made.shop[x[1]]
+			if own then tip:AddDoubleLine(ns.NAMES[x[1]] or "?", ("캔 것 %d개"):format(own), 1, 1, 1, 0.5, 0.85, 0.36) end
+			if buy then
+				local sum = buy * Model.Buy(x[1])
+				cost = cost + sum
+				tip:AddDoubleLine(ns.NAMES[x[1]] or "?", ("살 것 %d개, %s"):format(buy, Model.Money(sum)), 1, 1, 1, 1, 0.6, 0.36)
+			end
+		end
+		tip:AddDoubleLine("다 팔면(수수료·재료비 뺌)", Model.Money(made.n * made.sale[1] * Model.AH_KEEP - cost), 1, 1, 1, 1, 0.82, 0.2)
+		tip:AddDoubleLine("약초로 파는 것보다", "+" .. Model.Money(made.gain), 1, 1, 1, 0.5, 0.85, 0.36)
+	end
+	tip:Show()
+end
+
+-- 만들어 팔 물약 목록. off는 도안이 없다고 꺼 둔 물약(준비 화면에서만)
+local BLUE, MOST = { 0.7, 0.85, 1 }, 3
+local function drawBrew(n, y, brew, draft, off)
+	local some = #brew.made > 0 or #off > 0
+	win.brewHead:SetShown(some); win.brewEach:SetShown(some)
+	if not some then return n, y end
+	win.brewHead:SetText(#brew.made > MOST and ("연금술로 만들어 팔 것 (%d가지 중 %d)"):format(#brew.made, MOST) or "연금술로 만들어 팔 것")
+	win.brewHead:SetPoint("TOPLEFT", 12, y - 6)
+	win.brewEach:SetPoint("TOPRIGHT", -12, y - 6)
+	y = y - 22
+	local function add(r, made, color)
+		n = n + 1
+		local sale, on = Model.Sale(r.id), nil
+		if draft then on = made ~= nil end
+		y = fill(n, y, r.id, made and ("%s %d개"):format(r.name, made.n) or r.name, made and Model.Money(sale[1]) or "도안 없음", color, nil, on)
+		rows[n].potion, rows[n].plan = r, made
+		rows[n]:EnableMouse(true)
+	end
+	for k = 1, math.min(MOST, #brew.made) do add(brew.made[k].r, brew.made[k], BLUE) end
+	for _, r in ipairs(off) do add(r, nil, GRAY) end
+	return n, y
 end
 
 local function byValue(set)
@@ -133,14 +202,26 @@ local function drawDraft()
 		local per = on and d.est and d.est.per[i]
 		n = n + 1
 		y = fill(n, y, h.id, h.name .. (h.water and " (물속)" or ""), (per and ("시간당 %d개 · "):format(per * h.per + 0.5) or "") .. Model.Money(Model.Price(h.id) or 0), on and WHITE or GRAY, on and Model.Color(d.zone, i) or nil, on)
+		rows[n].i = i
 	end
-	local hours = ns.db.minutes / 60
+	local hours, brew = ns.db.minutes / 60, nil
+	if d.est and next(d.set) then
+		local stock, off = Model.Haul(d.est.per, hours), {}
+		brew = Model.Brew(stock, hours * 3600)
+		for _, r in ipairs(ns.RECIPES) do
+			local uses = false
+			for _, x in ipairs(r) do if (stock[x[1]] or 0) >= 1 then uses = true end end
+			-- 직접 끈 것만 다시 켤 수 있게 보여 준다. 연금술 창에서 안 배운 것으로 읽은 도안까지 적으면 목록이 너무 길다
+			if uses and ns.char.noRecipe[r.spell] == "off" then off[#off + 1] = r end
+		end
+		n, y = drawBrew(n, y, brew, true, off)
+	end
 	win.minutes:SetText(ns.db.minutes .. "분")
 	for _, m in ipairs(MOUNTS) do if m[1] == ns.db.mount then win.mount:SetText(m[2]) end end
 	local ready = d.est and next(d.set)
 	win.start:SetEnabled(ready and true or false)
 	win.note:SetText(n == 0 and "숙련도에 맞는 것이 이 지역에 없습니다." or not next(d.set) and "캘 것을 하나 이상 고르세요."
-		or not d.est and "계산하는 중…" or ("%d분 예상 |cffffd133%s|r"):format(ns.db.minutes, Model.Money(d.est.gold * hours)))
+		or not d.est and "계산하는 중…" or ("%d분 동안 캐서 약초로 팔면 |cffffd133%s|r\n연금술로 팔면 |cffffd133%s|r\n미리 살 재료 %s (위 금액에서 이미 뺌)"):format(ns.db.minutes, Model.Money(d.est.gold * hours), Model.Money(brew.total), Model.Money(brew.cost)))
 	return n, y
 end
 
@@ -171,6 +252,8 @@ local function drawSession()
 		y = fill(n, y, e[1], "+ " .. (ns.NAMES[e[1]] or "?"), e[2] .. "개", GOLD)
 	end
 	win.done = ("목표 %d/%d"):format(done, #list)
+	win.brew = ns.Brewed()
+	n, y = drawBrew(n, y, win.brew, false, {})
 	return n, y
 end
 
@@ -196,6 +279,9 @@ local function afterLine(s)
 	return ("그다음: |cffb3d9ff%s|r %dm%s"):format(ns.ITEMS[a.p.i].name, a.follow and a.follow.left[1] or Model.Dist(guide.target, a.p), chance(a.p))
 end
 
+-- 목표 금액은 줄이 넘치지 않게 10골드부터 골드까지만 적는다
+local function goal(c) return c >= 1e5 and ("%d골드"):format(c / 1e4 + 0.5) or Model.Money(c) end
+
 -- 0.5초마다 바뀌는 글자
 local function drawClock()
 	local s = ns.char.session
@@ -205,7 +291,8 @@ local function drawClock()
 	win.bar:SetValue(s.elapsed / s.seconds)
 	local lines = { nextLine(s) }
 	lines[#lines + 1] = afterLine(s)
-	lines[#lines + 1] = ("번 금액 |cffffd133%s|r / 목표 %s"):format(Model.Money(earned), Model.Money(s.goalGold))
+	lines[#lines + 1] = ("약초로 팔면 |cffffd133%s|r / 목표 %s"):format(Model.Money(earned), goal(s.goalGold))
+	lines[#lines + 1] = ("연금술로 팔면 |cffffd133%s|r%s"):format(Model.Money(win.brew.total), s.goalBrew and " / 목표 " .. goal(s.goalBrew) or "")
 	-- 처음 몇 분은 속도가 크게 흔들리므로 3분부터 보여 준다
 	if s.elapsed >= 180 then
 		local pace, want = earned / s.elapsed * 3600, s.goalGold / s.seconds * 3600
@@ -213,17 +300,18 @@ local function drawClock()
 	end
 	win.note:SetText(table.concat(lines, "\n"))
 	-- 상대 진영 마을 경고가 붙으면 한 줄 늘린다
-	win:SetHeight(win.list + (s.running and guide.target and not guide.idle and not guide.state and guide.hostile and 146 or 130))
+	win:SetHeight(win.list + (s.running and guide.target and not guide.idle and not guide.state and guide.hostile and 162 or 146))
 end
 
 function ns.Refresh()
 	if not win or not win:IsShown() then return end
+	win.brewHead:Hide(); win.brewEach:Hide()
 	local n, y = (ns.char.session and drawSession or drawDraft)()
 	for k = n + 1, #rows do rows[k]:Hide() end
 	win.note:ClearAllPoints()
 	win.note:SetPoint("TOPLEFT", 12, y - 6)
 	win.list = -y
-	win:SetHeight(-y + 106)
+	win:SetHeight(-y + 138)
 	drawClock()
 	win.legend:ClearAllPoints()
 	win.legend:SetPoint("BOTTOMLEFT", 12, ns.char.session and 40 or 66)
@@ -278,6 +366,9 @@ function ns.BuildWindow()
 	win.note:SetWordWrap(true)
 	win.note:SetWidth(WIDTH - 24)
 	win.note:SetSpacing(3)
+	win.brewHead = text(win, nil, GOLD)
+	win.brewEach = text(win, nil, GOLD)
+	win.brewEach:SetText("1개당")
 	win.legend = text(win, nil, GRAY)
 	win.legend:SetText("색 점·도넛: 나올 만한 자리  ·  금색: 실제로 나옴")
 

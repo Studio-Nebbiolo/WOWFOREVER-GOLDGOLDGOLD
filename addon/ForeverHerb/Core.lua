@@ -37,6 +37,7 @@ end
 -- 배운 채집 기술의 숙련도. 하나도 없으면 약초 300으로 보여 주고 guess = true
 function ns.Skill()
 	local s = { herb = rank(HERBALISM), ore = rank(MINING) }
+	ns.char.alchemy = rank(171) -- 연금술. 배우지 않았으면 nil이고 300 기준으로 본다
 	if not s.herb and not s.ore then s.herb, s.guess = 300, true end
 	return s
 end
@@ -170,13 +171,14 @@ function ns.Start()
 		set[i] = true
 		goals[i] = math.max(1, math.floor((d.est.per[i] or 0) * ns.ITEMS[i].per * hours + 0.5))
 	end
+	local brew = Model.Brew(Model.Haul(d.est.per, hours), hours * 3600)
 	ns.char.session = {
-		map = d.map, set = set, goals = goals, goalGold = d.est.gold * hours, lap = d.est.lap,
+		map = d.map, set = set, goals = goals, goalGold = d.est.gold * hours, goalBrew = brew.total, brewRate = brew.rate, lap = d.est.lap,
 		seconds = ns.db.minutes * 60, elapsed = 0, picks = 0, counts = {}, running = true,
 	}
 	Model.Clear(d.zone)
 	ns.Begin()
-	ns.Print(("%s에서 채집을 시작합니다. 목표 %d분, %s."):format(d.zone.name, ns.db.minutes, Model.Money(d.est.gold * hours)))
+	ns.Print(("%s에서 채집을 시작합니다. 목표 %d분, 약초로 팔면 %s, 연금술로 팔면 %s."):format(d.zone.name, ns.db.minutes, Model.Money(d.est.gold * hours), Model.Money(brew.total)))
 end
 
 --[[ /reload나 접속 종료 뒤에도 비운 자리와 확인된 자리를 잊지 않게 적어 둔다. 게임 시계(GetTime)는 컴퓨터를 껐다 켜면
@@ -247,7 +249,7 @@ end
 function ns.Finish()
 	local s = ns.char.session
 	if not s then return end
-	ns.Print(("채집 기록: %d분 동안 %d번 캐서 %s (경매장 수수료 뺀 금액)."):format(math.floor(s.elapsed / 60 + 0.5), s.picks, Model.Money(ns.Earned())))
+	ns.Print(("채집 기록: %d분 동안 %d번 캐서 약초로 팔면 %s, 연금술로 팔면 %s (경매장 수수료와 재료비를 뺀 금액)."):format(math.floor(s.elapsed / 60 + 0.5), s.picks, Model.Money(ns.Earned()), Model.Money(ns.Brewed().total)))
 	if ns.zone then Model.Clear(ns.zone) end
 	ns.char.session, ns.zone = nil, nil
 	ns.Forget()
@@ -259,6 +261,18 @@ function ns.Earned()
 	local s, sum = ns.char.session, 0
 	for id, n in pairs(s and s.counts or {}) do sum = sum + (Model.Price(id) or 0) * n end
 	return sum * Model.AH_KEEP
+end
+
+-- 지금까지 캔 것을 연금술로 만들어 팔 때. 목표를 다 채우기 전에는 사고 올리는 시간도 그만큼만 친다.
+function ns.Brewed()
+	local s = ns.char.session
+	return Model.Brew(s.counts, s.seconds, math.min(1, s.elapsed / s.seconds), s.brewRate or s.goalGold / s.seconds)
+end
+
+-- 도안이 있는지 직접 고른다
+function ns.Recipe(spell, on)
+	ns.char.noRecipe[spell] = not on and "off" or nil
+	ns.Changed()
 end
 
 local choose -- 아래 '안내'에서 정한다
@@ -552,6 +566,7 @@ function on.ADDON_LOADED(name)
 		ns.db.minutes = ns.db.minutes or 60
 		ns.db.spots = ns.db.spots or {}
 		ns.char.picked = ns.char.picked or {}
+		ns.char.noRecipe = ns.char.noRecipe or {}
 	elseif name == "Blizzard_WorldMap" and ns.db then
 		ns.InstallMap()
 	end
@@ -580,6 +595,7 @@ on.ZONE_CHANGED_NEW_AREA = arrive
 function on.SKILL_LINES_CHANGED() if ns.db and ns.WindowShown and ns.WindowShown() and not ns.char.session then ns.Prepare() end end
 on.LOOT_READY, on.LOOT_OPENED, on.LOOT_CLOSED = onLootOpen, onLootOpen, onLootClose
 on.CHAT_MSG_LOOT = onLoot
+function on.TRADE_SKILL_LIST_UPDATE() if ns.char then ns.ReadRecipes() end end
 function on.UNIT_SPELLCAST_START() casting = true end
 function on.UNIT_SPELLCAST_STOP() casting = false end
 
