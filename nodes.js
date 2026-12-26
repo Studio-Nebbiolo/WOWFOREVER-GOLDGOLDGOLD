@@ -28,7 +28,7 @@ window.NodeMap = () => {
   const TONES = [3, 1, 2, 7, 4, 5, 6, 0, 8, 9].map((i) => COLORS[i]);
   const picked = new Map(store.get('nodes', [['herb/blindweed', TONES[0]]]).filter(([k]) => nodes.has(k)));
   const nextColor = () => { const used = new Set(picked.values()); for (const c of TONES) if (!used.has(c)) return c; for (let i = 0; ; i++) { const c = `hsl(${Math.round(i * 137.5) % 360} 85% ${i % 2 ? 72 : 58}%)`; if (!used.has(c)) return c; } };
-  const boxes = new Map();
+  const boxes = new Map(), plain = (s) => s.replace(/\s+/g, '').toLowerCase(), shown = (k) => !boxes.get(k).parentElement.hidden;
   function draw() {
     store.set('nodes', [...picked]);
     for (const [k, box] of boxes) { box.checked = picked.has(k); box.parentElement.style.setProperty('--c', picked.get(k) || 'transparent'); }
@@ -46,8 +46,26 @@ window.NodeMap = () => {
       boxes.set(k, box);
       return el('label', {}, box, icon(n.id), el('span', { textContent: n.name }), el('span', { className: 'dim', textContent: n.skill }));
     }));
-    $(`nodes-${kind}-all`).onclick = () => { const on = list.some(([k]) => !picked.has(k)); for (const [k] of list) { if (!on) picked.delete(k); else if (!picked.has(k)) picked.set(k, nextColor()); } draw(); };
+    $(`nodes-${kind}-all`).onclick = () => { const seen = list.filter(([k]) => shown(k)), on = seen.some(([k]) => !picked.has(k)); for (const [k] of seen) { if (!on) picked.delete(k); else if (!picked.has(k)) picked.set(k, nextColor()); } draw(); };
   }
+  // 찾기: 이름이나 나오는 지역으로 목록을 줄인다. 엔터를 누르면 첫 번째를 골라 지도에 찍는다.
+  function find() {
+    const q = plain($('nodes-find').value), hits = [];
+    for (const [k, box] of boxes) {
+      const n = nodes.get(k), hit = !q || plain(n.name).includes(q) || n.by.some(([z]) => plain(z.name).includes(q));
+      box.parentElement.hidden = !hit;
+      if (hit) hits.push(k);
+    }
+    for (const kind of Object.keys(KINDS)) $(`nodes-${kind}-all`).parentElement.hidden = !hits.some((k) => nodes.get(k).kind === kind);
+    $('nodes-count').textContent = !q ? '' : hits.length ? `${hits.length}가지. 체크하면 지도에 나옵니다. 엔터는 ${nodes.get(hits[0]).name}` : '찾는 이름이나 지역이 없습니다';
+    return q ? hits : [];
+  }
+  $('nodes-find').oninput = find;
+  $('nodes-find').onkeydown = (e) => {
+    if (e.key !== 'Enter' || e.isComposing) return; // 한글을 조합하는 중의 엔터는 넘긴다
+    const [k] = find();
+    if (k && !picked.has(k)) { picked.set(k, nextColor()); draw(); }
+  };
   $('nodes-none').onclick = () => { picked.clear(); draw(); };
   draw();
   const first = [...boxes.values()].find((b) => b.checked), list = document.querySelector('.nodes-list'); // 고른 것이 목록에서 바로 보이게
