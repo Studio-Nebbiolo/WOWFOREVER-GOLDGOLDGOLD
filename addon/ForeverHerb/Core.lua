@@ -562,7 +562,7 @@ end
 
 local f = CreateFrame("Frame")
 ns.frame = f
---[[ 아이템 툴팁에 경매장 값 두 줄. 게임이 툴팁을 만든 뒤에 불러 주는 자리에 붙여, 가방에서 파는 동작을 막지 않는다. ]]
+--[[ 아이템 툴팁에 경매장 값 두 줄과, 가진 것을 지금 최저가에 모두 팔 때의 값(개수 x 최저가). 게임이 툴팁을 만든 뒤에 불러 주는 자리에 붙여, 가방에서 파는 동작을 막지 않는다. ]]
 local function marketLines(tip, data)
 	local id = data and data.id
 	if not id or secret(id) or not tip.AddDoubleLine then return end
@@ -572,9 +572,14 @@ local function marketLines(tip, data)
 		a, b = Model.Money(a), Model.Money(b)
 		return a == b and a or a .. " ~ " .. b
 	end
-	local days = math.floor((GetServerTime() - ns.PRICE_TIME) / 86400)
+	local hours = math.floor((GetServerTime() - ns.PRICE_TIME) / 3600)
+	local old = hours >= 24 and (" (%d일 전 시세)"):format(hours / 24) or hours >= 2 and (" (%d시간 전 시세)"):format(hours) or ""
 	tip:AddDoubleLine("7일 가격 범위", range(low, high), 1, 0.82, 0.2, 1, 1, 1)
-	tip:AddDoubleLine(days >= 1 and ("현재 가격 범위 (%d일 전 시세)"):format(days) or "현재 가격 범위", min and range(min, mid) or "매물 없음", 1, 0.82, 0.2, 1, 1, 1)
+	tip:AddDoubleLine("현재 가격 범위" .. old, min and range(min, mid) or "매물 없음", 1, 0.82, 0.2, 1, 1, 1)
+	local have = min and C_Item.GetItemCount(id, true) -- 가방과 은행
+	if have and not secret(have) and have > 0 then
+		tip:AddDoubleLine(("가진 %d개를 최저가에 팔면"):format(have), Model.Money(min * have), 1, 0.82, 0.2, 1, 1, 1)
+	end
 end
 
 local on = {}

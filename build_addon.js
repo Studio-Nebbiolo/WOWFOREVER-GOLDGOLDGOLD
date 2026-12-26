@@ -1,6 +1,7 @@
 // 게임 애드온(addon/ForeverHerb)의 자료 파일을 만든다.
 //   node build_addon.js          좌표(Data.lua)와 그림까지 모두
 //   node build_addon.js prices   시세(Prices.lua)만 새로
+//   node build_addon.js auto 폴더   그 폴더의 Prices.lua를, 새 시세가 나왔을 때만 바꾼다(예약 작업용. install_prices.ps1)
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -9,7 +10,8 @@ require('./data.js'); require('./ore.js'); require('./mats.js'); require('./item
 const { route } = require('./route.js');
 const { split } = require('./split.js');
 const H = window.HERB_DATA, O = window.ORE_DATA;
-const OUT = path.join(__dirname, 'addon', 'ForeverHerb');
+const AUTO = process.argv[2] === 'auto', OUT = AUTO ? process.argv[3] : path.join(__dirname, 'addon', 'ForeverHerb');
+const FORMAT = 1; // Prices.lua의 짜임이 바뀌면 올린다. 예약 작업은 애드온과 숫자가 다르면 덮어쓰지 않는다
 const PRICES = 'https://loodatools.com/wow-ah/data/forever-kr.json';
 
 // model.js와 같은 가정: 함께 나오는 재료와 희귀 재료의 채집 1회당 기대 수량
@@ -109,6 +111,7 @@ async function market(now) {
   const REPO = 'looda0608-art/looda0608-art.github.io', FILE = 'wow-ah/data/forever-kr.json', HOUR = 36e5, WEEK = 7 * 24 * HOUR;
   const block = (t) => Math.floor(t / (4 * HOUR)), dir = path.join(os.tmpdir(), 'herbcalc-week'), list = [];
   fs.mkdirSync(dir, { recursive: true });
+  for (const f of fs.readdirSync(dir)) if (/^[0-9a-f]{40}\.json$/.test(f) && fs.statSync(path.join(dir, f)).mtimeMs < Date.now() - 9 * 24 * HOUR) fs.unlinkSync(path.join(dir, f));
   const get = async (url) => { const r = await fetch(url, { signal: AbortSignal.timeout(30e3) }); if (!r.ok) throw new Error(`${r.status} ${url}`); return r.json(); };
   for (let page = 1; page <= 4; page++) {
     const l = await get(`https://api.github.com/repos/${REPO}/commits?path=${FILE}&since=${new Date(Date.now() - WEEK).toISOString()}&per_page=100&page=${page}`);
@@ -118,7 +121,8 @@ async function market(now) {
   list.sort((a, b) => b.at - a.at);
   const day = list[0].at - 25 * HOUR, first = new Map();
   for (const c of list) if (c.at < day) first.set(block(c.at), c);
-  const need = list.filter((c) => c.at >= day || first.get(block(c.at)) === c), snaps = [now];
+  const saved = (c) => fs.existsSync(path.join(dir, `${c.sha}.json`)); // 전에 1시간 간격으로 받아 둔 것은 하루가 지나도 계속 쓴다
+  const need = list.filter((c) => c.at >= day || first.get(block(c.at)) === c || saved(c)), snaps = [now];
   let next = 0, failed = 0;
   await Promise.all(Array.from({ length: 6 }, async () => {
     while (next < need.length) {
@@ -142,6 +146,7 @@ async function market(now) {
       const e = by.get(id);
       if (e) { e[0] = Math.min(e[0], v); e[1] = Math.max(e[1], v); } else by.set(id, [v, v]);
     }
+    if (by.size < 1000) throw new Error(`${name} 시세가 ${by.size}가지뿐이라 쓰지 않습니다`);
     s += `\t${name} = [[\n\n${[...by].map(([id, e]) => { const [min, mid] = now[side][id] || []; return [id, ...e, ...(min > 0 ? [min, Math.max(min, Math.round(mid || min))] : [])].join(' '); }).join('\n')}\n]],\n`;
     console.log(name, '모든 아이템', by.size, '지금 매물', Object.keys(now[side]).length, '기록', snaps.length);
   }
@@ -149,12 +154,14 @@ async function market(now) {
 }
 
 async function prices() {
-  const j = await (await fetch(PRICES)).json();
+  const j = await (await fetch(PRICES, { signal: AbortSignal.timeout(60e3) })).json();
   const ids = [...new Set(items.flatMap((h) => [h.id, ...h.extra.map((e) => e[0])]))];
   const when = new Date(j.meta.updated ?? j.meta.generated ?? j.meta.scanned ?? j.meta.time ?? NaN);
   if (isNaN(when)) throw new Error('시세 시각을 읽지 못했습니다: ' + JSON.stringify(j.meta).slice(0, 300));
+  const time = Math.floor(when / 1000), file = path.join(OUT, 'Prices.lua');
+  if (AUTO && new RegExp(`^ns\\.PRICE_TIME = ${time}$`, 'm').test(fs.readFileSync(file, 'utf8'))) return '이미 최신 시세입니다';
   const stamp = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).format(when);
-  let s = `-- build_addon.js가 만든 파일입니다. 한국 경매장 최저가(동 단위), 출처 loodatools.com\nlocal _, ns = ...\n\nns.PRICE_DATE = ${q(stamp)}\nns.PRICE_TIME = ${Math.floor(when / 1000)}\nns.PRICES = {\n`;
+  let s = `-- build_addon.js가 만든 파일입니다. 한국 경매장 최저가(동 단위), 출처 loodatools.com\nlocal _, ns = ...\n\nns.PRICE_DATE = ${q(stamp)}\nns.PRICE_TIME = ${time}\nns.PRICE_FORMAT = ${FORMAT}\nns.PRICES = {\n`;
   for (const [side, name] of [['alliance', 'Alliance'], ['horde', 'Horde']]) {
     const f = j.factions[side], have = ids.filter((id) => f[id]?.[0] > 0);
     s += `\t${name} = { ${have.map((id) => `[${id}] = ${f[id][0]}`).join(', ')} },\n`;
@@ -163,8 +170,10 @@ async function prices() {
   const ko = Object.fromEntries(ids.map((id) => [id, items.find((h) => h.id === id)?.name || NAMES[id] || H.ko?.[id]]).filter((e) => e[1]));
   const craft = await recipes(j.factions, ko);
   s += `}\nns.NAMES = { ${Object.entries(ko).map(([id, n]) => `[${id}] = ${q(n)}`).join(', ')} }\n` + craft + await market(j.factions);
-  fs.writeFileSync(path.join(OUT, 'Prices.lua'), s);
+  // 다 쓴 뒤에 이름을 바꿔, 게임이 쓰다 만 파일을 읽지 않게 한다
+  fs.writeFileSync(file + '.tmp', s); fs.renameSync(file + '.tmp', file);
   console.log('시세 시각', stamp);
+  return `${stamp} 시세로 바꿨습니다`;
 }
 
 // 32비트 TGA. inside(x, y)는 -1~1 좌표(위가 +)의 [밝기 0~1] 또는 null
@@ -186,7 +195,21 @@ function art() {
   tga('ring.tga', 64, (x, y) => { const r = Math.hypot(x, y); return r > 0.97 || r < 0.66 ? null : r > 0.9 || r < 0.73 ? 0 : 1; });
 }
 
+// 예약 작업: 결과를 last-run.txt에 남긴다. 실패하면 예전 시세를 그대로 둔다
+async function auto() {
+  let say, ok = true;
+  try {
+    const old = fs.readFileSync(path.join(OUT, 'Prices.lua'), 'utf8'), format = +(old.match(/^ns\.PRICE_FORMAT = (\d+)$/m)?.[1] || 0);
+    if (format !== FORMAT) throw new Error('애드온 버전이 달라 바꾸지 않았습니다. install_prices.ps1을 다시 실행하세요');
+    say = await prices();
+  } catch (e) { say = `실패: ${e.message}`; ok = false; }
+  const log = path.join(__dirname, 'last-run.txt'), before = fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n').slice(0, 47) : [];
+  fs.writeFileSync(log, [`${new Date().toLocaleString('ko-KR')}  ${say}`, ...before].join('\n'));
+  if (!ok) process.exitCode = 1;
+}
+
 (async () => {
+  if (AUTO) return auto();
   fs.mkdirSync(OUT, { recursive: true });
   if (process.argv[2] !== 'prices') { data(); art(); }
   await prices();
