@@ -74,14 +74,44 @@
   // 표의 제작품 칸: 이름(Wowhead 한국어 페이지로 연결)과 효과
   const REAGENTS = new Set(Object.values(window.MADE).flatMap((rows) => rows.flatMap((r) => r[2].map((x) => x[0])))); // 다른 제작에 쓰이는 것
   // 1개당 값. 지금 최저가를 크게, 7일 최저가와 중간값을 옆에 적는다. 계산에 쓰는 판매가 기준과 상관없이 늘 같은 값이다.
-  const unitPrice = (id) => {
+  const unitPrice = (id, mode) => {
     const p = state.prices[id], w = weekOf(id), tag = (k, v) => el('span', { className: 'dim' }, `${k} `, el('b', { textContent: money(v) }));
     return el('div', { className: 'px' }, el('span', {}, '1개당 지금 ', p?.quantity && p.minBuyout ? el('span', { className: 'gold', textContent: money(p.minBuyout) }) : '매물 없음'),
-      p?.low7 ? tag('7일 최저', p.low7) : null, p?.median7d ? tag('평소', p.median7d) : null, w ? spark(w) : null, w?.demand ? demand(w) : null);
+      p?.low7 ? tag('7일 최저', p.low7) : null, p?.median7d ? tag('평소', p.median7d) : null, w ? spark(w) : null, w?.demand ? demand(id, w, mode) : null);
   };
   // 지난 24시간에 빠진 매물로 어림한 판매량과 수요
   const DEMAND = { 많음: 'hi', 보통: 'mid', 적음: 'lo' };
-  const demand = (w) => el('span', { className: 'dm' }, el('b', { className: DEMAND[w.demand], textContent: `수요 ${w.demand}` }), ` 24시간 판매 추정 ${w.sold.toLocaleString()}개 이하`);
+  // mode: 'tip'이면 한 줄만, 'open'이면 가격대별 판매를 펼쳐서, 아니면 접어서 보여준다
+  function demand(id, w, mode) {
+    const list = bands(id, w), top = list.reduce((a, b) => (b.n > (a?.n || 0) ? b : a), null);
+    const text = [el('b', { className: DEMAND[w.demand], textContent: `수요 ${w.demand}` }), ` 24시간 판매 약 ${w.sold.toLocaleString()}개(추정)${top ? `, 주로 ${top.name}` : ''}`];
+    return mode === 'tip' ? el('span', { className: 'dm' }, ...text) : el('details', { className: 'dm', open: mode === 'open' }, el('summary', {}, ...text), bandBox(list));
+  }
+  // 판매 추정을 가격대로 나눈다. 가격대는 1, 1.2, 1.5, 2...처럼 끊고 위쪽 끝을 포함한다. 20실버와 1코퍼 깎은 값이 갈라지지 않게 하려는 것이다.
+  const STEPS = [[1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10], [1, 2, 5, 10]];
+  const range = (a, b) => { const [u, name] = b > 10000 ? [10000, '골드'] : b > 100 ? [100, '실버'] : [1, '코퍼']; return `${+(a / u).toFixed(2)}~${+(b / u).toFixed(2)}${name}`; };
+  function bands(id, w) {
+    const p = state.prices[id], now = p?.quantity ? p.minBuyout : 0;
+    for (const steps of STEPS) {
+      const out = new Map(), at = (v) => {
+        const unit = 10 ** Math.floor(Math.log10(v)), i = v === unit ? steps.length - 1 : steps.findIndex((s) => v <= s * unit), u = v === unit ? unit / 10 : unit;
+        const lo = Math.round(steps[i - 1] * u), hi = Math.round(steps[i] * u);
+        if (!out.has(hi)) out.set(hi, { lo, hi, name: hi - lo < 1 ? money(hi) : range(lo, hi), n: 0, hours: 0, now: false });
+        return out.get(hi);
+      };
+      for (const [v, n] of w.sales) at(v).n += n;
+      for (const v of w.lows) at(v).hours++;
+      if (now) at(now).now = true;
+      if (out.size <= 6 || steps === STEPS.at(-1)) return [...out.values()].sort((a, b) => a.hi - b.hi);
+    }
+  }
+  const bandBox = (list) => {
+    const most = Math.max(1, ...list.map((b) => b.n));
+    return el('div', { className: 'bands' }, el('div', { className: 'bands-h' }, el('span', { textContent: '가격대' }), el('span', { textContent: '24시간 판매(추정)' }), el('span', { textContent: '머문 시간', title: '24시간 가운데 경매장 최저가가 이 가격대였던 시간' })), ...list.map((b) => {
+      const bar = el('i'); bar.style.width = `${(b.n / most) * 100}%`;
+      return el('div', { className: b.now ? 'now' : '' }, el('span', {}, b.name, b.now ? el('em', { textContent: '지금' }) : null), el('span', { className: 'bn' }, el('span', { className: 'bb' }, bar), `${b.n.toLocaleString()}개`), el('span', { textContent: b.hours ? `${b.hours}시간` : '-' }));
+    }));
+  };
   // 7일 동안의 최저가를 기록한 때마다 한 점으로 이은 선. 바닥은 0이고, 매물이 없던 때는 선을 끊는다.
   function line({ series, high }, W, H) {
     const from = series[0][0], span = series.at(-1)[0] - from || 1, x = (i) => +(2 + ((series[i][0] - from) / span) * (W - 4)).toFixed(1), y = (v) => +(H - 2 - (v / high) * (H - 5)).toFixed(1);
@@ -171,7 +201,7 @@
     $('basis-say').textContent = !kr && $('basis').value === 'low7' ? '7일 최저가 기록은 한국만 있어 7일 중간값으로 계산합니다.' : SAY[$('basis').value];
     for (const e of [$('basis').querySelector('[value=low7]'), document.querySelector('[data-plan=low]')]) e.disabled = !kr;
     const again = (text) => el('button', { type: 'button', textContent: text, onclick() { week.load(); } });
-    box.replaceChildren(...(!kr || phase === 'ready' ? [] : phase === 'error' ? ['7일 시세를 받지 못했습니다. 7일 중간값은 예전 스캔 값입니다. ', again('다시 시도')]
+    box.replaceChildren(...(!kr || phase === 'ready' ? [] : phase === 'error' ? [`${week.state.limited ? '요청이 많아 7일 시세가 잠시 막혔습니다. 한 시간 안에 풀립니다.' : '7일 시세를 받지 못했습니다.'} ${week.state.version ? '지난번에 받은 기록으로 보여줍니다.' : '7일 중간값은 예전 스캔 값입니다.'} `, again('다시 시도')]
       : phase === 'idle' && thrifty ? ['데이터 절약 모드라 7일 시세(약 12MB)를 받지 않았습니다. ', again('받기')] : [`7일 시세를 받는 중${total ? ` (${done}/${total})` : ''}. 다 받으면 금액이 한 번 바뀝니다.`]));
   }
   const thrifty = !!navigator.connection?.saveData;
@@ -439,7 +469,7 @@
         picks.length ? li('만들기', ...picks.map((p) => el('div', { className: 'plan-item' }, row(p.r.result.id, `${kor(p.r.result.name)} ${(p.n * p.made).toLocaleString()}개`, dim(`한 번에 ${p.r.reagents.map((x) => `${kor(x.name)} ${x.qty}`).join(', ')}`)), unitPrice(p.r.result.id), howTo(p.r, p.total / p.n))), el('p', { textContent: `제조에 모두 ${clock(res.craft)} 걸립니다.` })) : null,
         li('팔기', ...picks.map((p) => {
           const id = p.r.result.id, at = saleNow(id), floor = at - p.total / p.n / (p.made * keep), hot = mode === 'now' && spike(id);
-          return el('div', { className: 'plan-item' }, row(id, `${kor(p.r.result.name)} ${(p.n * p.made).toLocaleString()}개`, gold(`개당 ${money(at)}`), dim(`지금 경매장에 ${p.listed.toLocaleString()}개`), hot ? el('span', { className: 'spike', textContent: '급등', title: hot }) : null), unitPrice(id),
+          return el('div', { className: 'plan-item' }, row(id, `${kor(p.r.result.name)} ${(p.n * p.made).toLocaleString()}개`, gold(`개당 ${money(at)}`), dim(`지금 경매장에 ${p.listed.toLocaleString()}개`), hot ? el('span', { className: 'spike', textContent: '급등', title: hot }) : null), unitPrice(id, 'open'),
             el('div', { className: 'how', textContent: `개당 ${money(floor)}보다 싸지면 만들지 말고 약초로 파세요.${hot ? ' 지금은 평소보다 비싸므로 몇 개만 올려 팔리는지 먼저 보세요.' : ''}` }));
         }), ...spare.map(([id, n]) => row(id, `${picks.length ? '남은 ' : ''}${MATS[id]} ${count(n)}`, gold(`개당 ${money(price(id))}`)))),
       ].filter(Boolean));
@@ -934,6 +964,7 @@
   }
   function showTip(img) {
     const id = +img.dataset.item, herb = HERBS[byId[id]], p = price(id);
+    const w = vendor(id) ? null : weekOf(id);
     const recipe = state.recipes.find((r) => r.result.id === id), used = recipe ? null : state.recipes.flatMap((r) => r.reagents).find((x) => x.id === id);
     const learn = recipeFrom(window.HERB_MADE[id]) || aidFrom(id), box = makes(id), craft = learn?.aid ? '응급치료' : '연금술';
     const kind = herb ? `약초 · 약초채집 숙련도 ${herb.skill}` : MATS[id] ? '약초를 캘 때 나오는 재료' : recipe ? `연금술 숙련도 ${skillOf(recipe)}` : learn ? `${craft} 숙련도 ${learn.skill}` : FISH.has(id) ? '낚시로 얻는 것' : window.MADE[id] ? `${window.MADE[id][0][0]} 제작품` : '제작 재료';
@@ -941,11 +972,12 @@
       el('img', { src: img.src, alt: '', width: 40, height: 40, referrerPolicy: 'no-referrer' }),
       el('div', {}, el('strong', { textContent: nameOf(id) }), el('div', { className: 'dim', textContent: kind }),
         (recipe || learn) && effect(id) ? el('div', { className: 'fx', textContent: effect(id) }) : null,
-        p && !vendor(id) ? (state.prices[id]?.minBuyout && mine()[id] == null ? unitPrice(id) : el('div', { className: 'gold', textContent: `개당 ${money(p)}` })) : null,
-        !vendor(id) ? weekBox(id) : null,
+        p && !vendor(id) ? (state.prices[id]?.minBuyout && mine()[id] == null ? unitPrice(id, 'tip') : el('div', { className: 'gold', textContent: `개당 ${money(p)}` })) : null,
         // 만들 수 있는 것은 들어가는 재료를, 재료로 쓰는 것은 구하는 곳도 보여준다
         ...box, ...(byId[id] || MATS[id] || window.HERB_MATS[id] || used || FISH.has(id) || (recipe && !effect(id)) ? sources(id) : []),
-        learn ? el('div', { className: 'src' }, el('b', { textContent: learn.aid && !learn.sold ? '배우기' : '도안' }), el('span', {}, learn.text, learn.sold ? el('small', { className: learn.ah ? 'up' : '', textContent: learn.ah ? ` · 경매장 ${money(learn.ah)}` : ' · 경매장 매물 없음' }) : null)) : null));
+        learn ? el('div', { className: 'src' }, el('b', { textContent: learn.aid && !learn.sold ? '배우기' : '도안' }), el('span', {}, learn.text, learn.sold ? el('small', { className: learn.ah ? 'up' : '', textContent: learn.ah ? ` · 경매장 ${money(learn.ah)}` : ' · 경매장 매물 없음' }) : null)) : null),
+      w ? el('div', { className: 'tip-side' }, w.demand ? bandBox(bands(id, w)) : null, weekBox(id)) : null);
+    tip.classList.toggle('wide', !!w);
     tip.hidden = false; tip.at = img;
     const a = img.getBoundingClientRect(), b = tip.getBoundingClientRect(), W = document.documentElement.clientWidth;
     tip.style.left = `${Math.max(8, Math.min(a.left, W - b.width - 8))}px`;

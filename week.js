@@ -3,6 +3,7 @@
 (() => {
   const REPO = 'looda0608-art/looda0608-art.github.io', FILE = 'wow-ah/data/forever-kr.json';
   const HOUR = 36e5, WEEK = 7 * 24 * HOUR, STEP = 4 * HOUR, SIDES = ['alliance', 'horde'];
+  const SEEN = 'herbcalc.week-at', last = () => { try { return +localStorage.getItem(SEEN) || 0; } catch { return 0; } };
   const block = (t) => Math.floor(t / STEP);
 
   // 브라우저 저장소. 쓸 수 없는 환경이면 그냥 이번 방문 동안만 기억한다.
@@ -26,7 +27,7 @@
 
   async function json(url) {
     const r = await fetch(url, { signal: AbortSignal.timeout(30e3) });
-    if (!r.ok) throw new Error(`${r.status}`);
+    if (!r.ok) throw Object.assign(new Error(`${r.status}`), { limited: r.status === 403 || r.status === 429 });
     return r.json();
   }
 
@@ -36,8 +37,8 @@
     let snaps = null, listed = 0, busy = null, stats = {};
 
     // 저장소의 갱신 기록에서 최근 7일의 [주소, 시각]
-    async function commits() {
-      const since = new Date(Date.now() - WEEK).toISOString(), out = [];
+    async function commits(from) {
+      const since = new Date(from).toISOString(), out = [];
       for (let page = 1; page <= 4; page++) {
         const list = await json(`https://api.github.com/repos/${REPO}/commits?path=${FILE}&since=${since}&per_page=100&page=${page}`);
         out.push(...list.map((c) => ({ sha: c.sha, at: Date.parse(c.commit.committer.date) })));
@@ -63,7 +64,9 @@
       // 지난 방문에서 받아 둔 기록이 충분하면 그것부터 보여주고, 모자란 것을 마저 받는다
       if (!state.version && enough() && Date.now() - Math.max(...[...snaps.values()].map((s) => s.at)) < 24 * HOUR) { stats = {}; state.version++; onChange(); }
 
-      const list = await commits(), day = (list[0]?.at || 0) - 25 * HOUR;
+      // GitHub는 한 사람에게 1시간에 60번만 답한다. 새로고침할 때마다 묻지 않도록 50분 안에 다 받았으면 건너뛰고, 이어 받을 때는 모자란 때부터만 묻는다.
+      if (enough() && Date.now() - last() < 50 * 60e3) { listed = last(); state.phase = 'ready'; return; }
+      const list = await commits(enough() ? Math.max(...[...snaps.values()].map((s) => s.at)) - 26 * HOUR : Date.now() - WEEK), day = (list[0]?.at || 0) - 25 * HOUR;
       const have = new Set([...snaps.values()].map((s) => block(s.at)));
       const first = new Map(); // 묶음마다 가장 이른 기록
       for (const c of list) if (c.at < day) first.set(block(c.at), c);
@@ -73,12 +76,13 @@
       let next = 0, failed = 0;
       await Promise.all(Array.from({ length: 6 }, async () => {
         while (next < need.length) {
-          try { const s = await snapshot(need[next++]); snaps.set(s.sha, s); use('readwrite', (o) => o.put(s)); } catch { failed++; }
+          try { const s = await snapshot(need[next++]); snaps.set(s.sha, s); await use('readwrite', (o) => o.put(s)); } catch { failed++; }
           state.done++; onChange();
         }
       }));
       if (failed > need.length * 0.15 || !enough()) throw new Error('기록을 다 받지 못했습니다');
       stats = {}; state.version++; listed = Date.now(); state.phase = 'ready';
+      try { localStorage.setItem(SEEN, listed); } catch { /* 저장 불가 환경 */ }
     }
     // 군데군데 빠진 것은 괜찮지만, 6일이 안 되거나 묶음이 많이 비면 7일 최저가라고 부를 수 없다
     function enough() {
@@ -88,7 +92,7 @@
     // 50분 안에 다 받았으면 다시 받지 않는다
     function load() {
       if (busy || (state.phase === 'ready' && Date.now() - listed < 50 * 60e3)) return busy;
-      return busy = run().catch(() => { state.phase = 'error'; }).finally(() => { busy = null; onChange(); });
+      return busy = run().catch((e) => { state.phase = 'error'; state.limited = !!e.limited; }).finally(() => { busy = null; onChange(); });
     }
 
     function build(side) {
@@ -108,19 +112,20 @@
         // 최근 하루만 촘촘하므로 중간값은 4시간마다 하나씩만 세어 구한다
         const sorted = [...by.values()].sort((a, b) => a - b), n = sorted.length;
         const x = { low, lowAt, high, mid: Math.round((sorted[(n - 1) >> 1] + sorted[n >> 1]) / 2), series: week.map((s) => [s.t, s[side][id]?.[0] || null]) };
-        /* 판매 추정: 1시간마다 줄어든 매물 수를 더한다. 사람들은 싼 것부터 사므로, 빠진 매물의 평균값이 중간값보다
-           뚜렷이 비싸면 팔린 것이 아니라 기간이 끝났거나 거둔 것으로 보고 뺀다. */
-        let sold = 0, sum = 0;
+        /* 판매 추정: 1시간마다 줄어든 매물 수를 더하고, 빠진 총액을 개수로 나눠 얼마에 팔렸는지 어림한다. 사람들은 싼 것부터
+           사므로, 그 평균값이 앞뒤 최저가보다 25% 넘게 비싸면 팔린 것이 아니라 기간이 끝났거나 거둔 것으로 보고 뺀다. */
+        const sales = [], lows = []; let sold = 0, sum = 0;
         day.forEach((s, i) => {
           const b = s[side][id] || [0, 0, 0, 0], a = i ? day[i - 1][side][id] : null;
-          sum += b[2];
+          sum += b[2]; if (b[2]) lows.push(b[0]);
           if (!a || a[2] <= b[2]) return;
-          const gone = a[2] - b[2];
-          if ((a[3] - b[3]) / gone <= Math.max(a[1], a[0] * 1.25) * 1.05) sold += gone;
+          const gone = a[2] - b[2], each = (a[3] - b[3]) / gone;
+          if (each > Math.max(a[0], b[0]) * 1.25) return;
+          sold += gone; sales.push([Math.max(a[0], Math.round(each)), gone]); // 새로 올라온 매물이 섞이면 평균이 최저가보다 낮게 나오기도 한다
         });
         const mean = sum / day.length, turn = sold / mean;
         // 등록 기간이 끝나는 것만으로도 하루에 매물의 한 배 가까이 빠질 수 있어, 한 배가 안 되면 수요가 적다고 본다
-        if (day.length >= 18 && mean >= 10) Object.assign(x, { sold, was: day[0][side][id]?.[2] ?? 0, demand: turn >= 3 ? '많음' : turn >= 1 ? '보통' : '적음' });
+        if (day.length >= 18 && mean >= 10) Object.assign(x, { sold, sales, lows, was: day[0][side][id]?.[2] ?? 0, demand: turn >= 3 ? '많음' : turn >= 1 ? '보통' : '적음' });
         out[id] = x;
       }
       return out;

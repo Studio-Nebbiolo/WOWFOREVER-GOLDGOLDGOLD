@@ -429,6 +429,14 @@ tbody tr:hover { background: color-mix(in srgb, var(--raise) 55%, transparent); 
 .spark { display: inline-block; line-height: 0; align-self: center; }
 .spark path, .wk-line path { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 .spark circle, .wk-line circle { fill: var(--accent); stroke: var(--panel); stroke-width: 1.5; }
+.dm summary { cursor: pointer; } .dm summary:hover { color: var(--ink); }
+.bands { display: grid; gap: 3px; max-width: 380px; margin: 6px 0; font-size: 13px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.bands > div { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.5fr) 56px; gap: 10px; align-items: center; } .bands > div > :last-child { text-align: right; color: var(--dim); }
+.bands-h { color: var(--dim); font-size: 12px; } .bands em { margin-left: 6px; padding: 0 5px; border: 1px solid var(--gold); border-radius: 4px; color: var(--gold); font-size: 11px; font-style: normal; }
+.bn { display: flex; align-items: center; gap: 8px; white-space: nowrap; } .bb { flex: 1; height: 8px; } .bb i { display: block; height: 8px; border-radius: 0 4px 4px 0; background: var(--accent); }
+.tip-side { min-width: 0; }
+@media (min-width: 760px) { #tip.wide { max-width: 700px; } #tip.wide > :nth-child(2) { flex: 1 1 300px; } #tip.wide .tip-side { flex: 0 0 316px; } }
+@media (max-width: 759px) { #tip.wide { flex-wrap: wrap; } #tip.wide > :nth-child(2) { flex: 1; min-width: 0; } .tip-side { flex-basis: 100%; } .tip-side .wk { max-width: none; } .tip-side .bands { display: none; } } /* 좁은 화면에서는 수요 줄을 눌러 펼친다 */
 .dm { flex-basis: 100%; font-size: 13px; color: var(--dim); } .dm b.hi { color: var(--up); } .dm b.mid { color: var(--ink); } .dm b.lo { color: var(--bad); }
 #tip .spark { display: none; }
 @media (max-height: 760px) { .wk-days { display: none; } }
