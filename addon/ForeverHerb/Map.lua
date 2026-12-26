@@ -138,7 +138,7 @@ function ns.InstallMap()
 		local w, h = canvas:GetWidth(), canvas:GetHeight()
 		local scale = canvas:GetEffectiveScale() / UIParent:GetEffectiveScale()
 		pins.Reset(); lines.Reset(); ring:Hide(); ring2:Hide()
-		for _, zone in ipairs(ns.db.pins ~= false and Model.Parts(map) or {}) do
+		for _, zone in ipairs(ns.db.pins and Model.Parts(map) or {}) do
 			-- 채집하는 동안에는 같은 지도의 다른 구역은 감춘다
 			local active = ns.char.session and ns.zone
 			local hide = active and active ~= zone and active.map == map
@@ -214,6 +214,20 @@ function ns.InstallMap()
 	b:SetFrameLevel(o:GetFrameLevel() + 50)
 	b:SetText("약초 길잡이")
 	b:SetScript("OnClick", function() ns.Toggle() end)
+
+	-- 세계 지도의 자리와 길을 켜고 끈다. 처음에는 꺼져 있고, 고른 대로 기억한다. 미니맵 안내는 그대로 둔다
+	local eye = CreateFrame("Button", nil, WorldMapFrame, "UIPanelButtonTemplate")
+	eye:SetSize(110, 22)
+	eye:SetPoint("RIGHT", b, "LEFT", -6, 0)
+	eye:SetFrameLevel(b:GetFrameLevel())
+	local function label() eye:SetText(ns.db.pins and "약초 표시 끄기" or "약초 표시 켜기") end
+	function ns.TogglePins()
+		ns.db.pins = not ns.db.pins
+		label()
+		ns.Changed()
+	end
+	eye:SetScript("OnClick", function() ns.TogglePins() end)
+	label()
 end
 
 ---------------------------------------------------------------------------

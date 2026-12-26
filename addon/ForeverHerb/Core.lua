@@ -664,11 +664,11 @@ f:SetScript("OnUpdate", function(_, dt)
 	if ns.char then tick(step) end
 end)
 
-local commands = { ["시작"] = "Start", ["멈춤"] = "Pause", ["건너뛰기"] = "Skip", ["없음"] = "Skip", ["끝"] = "Finish", ["시세"] = "LoadPrices" }
+local commands = { ["시작"] = "Start", ["멈춤"] = "Pause", ["건너뛰기"] = "Skip", ["없음"] = "Skip", ["끝"] = "Finish", ["시세"] = "LoadPrices", ["지도"] = "TogglePins" }
 SLASH_FOREVERHERB1, SLASH_FOREVERHERB2 = "/약초", "/fherb"
 SlashCmdList.FOREVERHERB = function(text)
 	local name = commands[strtrim(text or "")]
-	if name then ns[name]() else ns.Toggle() end
+	if name and ns[name] then ns[name]() else ns.Toggle() end
 end
 function ForeverHerb_Toggle() ns.Toggle() end
 function ForeverHerb_Skip() ns.Skip() end
