@@ -422,7 +422,39 @@
     $('levels').replaceChildren(...F.levels.map(([lv, what, g], i) => el('div', {}, pic(['inv_misc_head_murloc_01', 'ability_hunter_pet_wolf', 'ability_hunter_pet_turtle', 'spell_nature_earthbind'][i]), el('dt', { textContent: `${lv}레벨` }), el('dd', {}, `${what} `, el('span', { className: 'gold', textContent: `시간당 ${g}골드` })))));
   }
 
-  const DRAW = { all: drawAll, herb() {}, alch() {}, ore: drawOre, dungeon() { drawZf(); drawDungeons(); }, hunt() { drawFarms(['skin', 'mob']); }, fish() { drawFish(); drawFarms(['fish']); }, cook: drawCook, aid: drawAid, enchant: drawEnchant, craft: drawCraft, trade() { drawWrits(); drawFlips(); drawFavor(); drawCross(); } };
+  /* ---------- 약초 시세 ---------- */
+  const { weekOf, spark, big, DEMAND, HERBS, MATS, byId, HYJAL, zonesOf, pickHerb } = window.App, atHyjal = new Set(HYJAL.map((x) => x[0]));
+  const PRICE_SORT = { now: (x) => x.now, low7: (x) => x.low7, mid: (x) => x.mid, sold: (x) => x.w?.demand && x.w.sold, cheap: (x) => x.gap != null && -x.gap };
+  let priceSort = store.get('price-sort', 'now');
+  if (!PRICE_SORT[priceSort]) priceSort = 'now';
+  const plain = (s) => s.toLowerCase().replace(/\s/g, '');
+  function drawPrice() {
+    for (const b of document.querySelectorAll('[data-price-sort]')) b.setAttribute('aria-pressed', b.dataset.priceSort === priceSort);
+    const find = plain($('price-find').value), key = PRICE_SORT[priceSort];
+    const all = Object.keys(MATS).map(Number).map((id) => {
+      const p = state.prices[id], now = p?.quantity && p.minBuyout ? p.minBuyout : null, mid = p?.median7d || null;
+      return { id, now, mid, low7: p?.low7 || null, listed: p?.quantity || 0, gap: now && mid ? Math.round((now / mid - 1) * 100) : null, w: weekOf(id), zones: byId[id] ? zonesOf(byId[id]) : [] };
+    }).filter((x) => x.now || x.mid);
+    // 값이 없는 것은 어느 기준에서든 맨 뒤로 보낸다. 순위는 검색으로 거르기 전에 매긴다.
+    const rate = (x) => { const v = key(x); return v == null || v === false ? -Infinity : v; };
+    all.sort((a, b) => { const x = rate(a), y = rate(b); return x === y ? (b.now || 0) - (a.now || 0) : y > x ? 1 : -1; }).forEach((x, i) => { x.rank = i + 1; });
+    const rows = all.filter((x) => !find || plain(MATS[x.id]).includes(find) || x.zones.some((z) => plain(z[0]).includes(find)));
+    put('price-count', all.length ? (find ? `${all.length}가지 가운데 ${rows.length}가지` : `모두 ${all.length}가지`) : '');
+    fill('prices', rows.map(({ id, rank, now, low7, mid, gap, listed, w, zones }) => {
+      const herb = byId[id], name = item(id, MATS[id]); name.dataset.big = id;
+      return el('tr', {}, td('n rank-n', String(rank)),
+        td('', name, el('div', { className: 'how', textContent: herb ? `약초채집 ${HERBS[herb].skill}` : atHyjal.has(id) ? '하이잘 산 약초' : '함께 나오는 재료' })),
+        td('n gold', now ? money(now) : '매물 없음'), td('n', low7 ? money(low7) : '-'), td('n', mid ? money(mid) : '-'),
+        td(`n ${gap == null || Math.abs(gap) < 10 ? '' : gap > 0 ? 'up' : 'down'}`, gap == null ? '-' : `${gap > 0 ? '+' : ''}${gap.toLocaleString()}%`),
+        td('', w ? big(id, 'span', { className: 'flow' }, spark(w, 110, 28)) : '-'), td('n', `${listed.toLocaleString()}개`),
+        td('', w?.demand ? el('span', { className: 'dm' }, el('b', { className: DEMAND[w.demand], textContent: w.demand }), ` 약 ${w.sold.toLocaleString()}개`) : '-'),
+        td('', zones.length ? el('div', { className: 'spots' }, ...zones.slice(0, 3).map(([z, n, slug]) => el('button', { type: 'button', textContent: z, title: `${z}에서 ${MATS[id]}만 캐는 동선 보기 (자리 ${n}곳)`, onclick() { pickHerb(slug, herb); show('herb', true); document.querySelector('.detail').scrollIntoView(); } }))) : atHyjal.has(id) ? '하이잘 산' : '-'));
+    }), find ? '찾는 약초가 없습니다. 이름이나 지역의 일부만 넣어 보세요.' : '시세를 기다리는 중입니다.');
+  }
+  $('price-find').oninput = drawPrice;
+  for (const b of document.querySelectorAll('[data-price-sort]')) b.onclick = () => { priceSort = b.dataset.priceSort; store.set('price-sort', priceSort); drawPrice(); };
+
+  const DRAW = { all: drawAll, herb() {}, price: drawPrice, alch() {}, ore: drawOre, dungeon() { drawZf(); drawDungeons(); }, hunt() { drawFarms(['skin', 'mob']); }, fish() { drawFish(); drawFarms(['fish']); }, cook: drawCook, aid: drawAid, enchant: drawEnchant, craft: drawCraft, trade() { drawWrits(); drawFlips(); drawFavor(); drawCross(); } };
   const draw = () => DRAW[tab]?.();
   $('ore-copy-way').onclick = () => copyWay('ore-');
   $('ore-skill').value = store.get('ore-skill', 300);

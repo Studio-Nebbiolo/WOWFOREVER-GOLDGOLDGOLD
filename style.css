@@ -25,7 +25,7 @@ button, input, select { font: inherit; color: inherit; }
 button { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 5px 12px; cursor: pointer; }
 button:hover { border-color: var(--accent); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-input[type=number], input[type=text], select { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; }
+input[type=number], input[type=text], input[type=search], select { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; }
 input[type=number] { width: 72px; }
 input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; margin: 0; }
 
@@ -166,7 +166,7 @@ th, td { padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align:
 .method ul { margin: 10px 0; padding-left: 20px; max-width: 78ch; }
 .method li { margin-bottom: 6px; }
 
-.tabs { display: grid; grid-template-columns: repeat(12, 1fr); gap: 8px; overflow-x: auto; margin-bottom: 24px; scrollbar-width: none; }
+.tabs { display: grid; grid-template-columns: repeat(13, 1fr); gap: 8px; overflow-x: auto; margin-bottom: 24px; scrollbar-width: none; }
 .tabs button { display: grid; justify-items: center; gap: 8px; padding: 14px 6px 12px; border-radius: 10px; background: color-mix(in srgb, var(--panel) 80%, transparent); color: var(--dim); font-size: 14px; white-space: nowrap; }
 .tabs button::before { content: ""; width: 44px; height: 44px; border-radius: 8px; border: 1px solid #000; background: var(--raise) var(--pic) center / 108%; filter: saturate(.55) brightness(.8); transition: filter .15s; }
 .tabs button:hover { color: var(--ink); }
@@ -201,6 +201,7 @@ footer.credit { margin-top: 24px; }
 .hero { position: absolute; inset: 0 0 auto; height: 460px; z-index: -1; background: center 30% / cover no-repeat url(img/hero-alliance.webp); -webkit-mask-image: linear-gradient(#000 35%, transparent); mask-image: linear-gradient(#000 35%, transparent); opacity: .8; }
 [data-side=horde] .hero { background-image: url(img/hero-horde.webp); }
 [data-tab=herb] .hero { background-image: url(img/hero-herb.webp); }
+[data-tab=price] .hero { background-image: url(img/hero-herb.webp); }
 [data-tab=alch] .hero { background-image: url(img/hero-alch.webp); }
 [data-tab=ore] .hero { background-image: url(img/hero-ore.webp); }
 [data-tab=dungeon] .hero { background-image: url(img/hero-dungeon.webp); }
@@ -321,7 +322,7 @@ tbody tr:hover { background: color-mix(in srgb, var(--raise) 55%, transparent); 
   #adv-toggle[aria-expanded=true]::after { margin-top: 4px; transform: rotate(225deg); }
 
   /* 글자가 16px보다 작으면 아이폰이 입력할 때 화면을 확대한다 */
-  input[type=number], input[type=text], select, .settings input, .settings select { font-size: 16px; min-height: 40px; }
+  input[type=number], input[type=text], input[type=search], select, .settings input, .settings select { font-size: 16px; min-height: 40px; }
   .detail, .block { padding: 16px 14px; }
 
   /* 표: 행 하나가 카드 하나 */
@@ -442,3 +443,29 @@ tbody tr:hover { background: color-mix(in srgb, var(--raise) 55%, transparent); 
 @media (max-height: 760px) { .wk-days { display: none; } }
 .wk { margin: 6px 0; max-width: 300px; } .wk-line { line-height: 0; margin: 4px 0; } .wk-line svg { width: 100%; height: auto; } .wk-line line { stroke: var(--line); stroke-width: 1; }
 .wk-days { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px 8px; font-size: 12px; margin-bottom: 4px; } .wk-days > span { display: grid; white-space: nowrap; } .wk-days b { font-weight: 600; } .wk-days small { color: var(--dim); font-size: 11px; }
+
+/* 전략의 주요 판매 물건과 큰 툴팁 */
+[data-big] { cursor: help; }
+#plan-main { margin-top: 14px; } #plan-main h4 { margin: 0; font: 600 16px/1.4 var(--title); } #plan-main .note { margin: 2px 0 8px; }
+.sells { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(270px, 100%), 1fr)); gap: 10px; }
+.sell { display: grid; gap: 8px; align-content: start; padding: 12px 14px; text-align: left; font: inherit; font-size: 14px; color: var(--ink); background: var(--panel); border-radius: 10px; }
+.sell-h { display: flex; align-items: center; gap: 10px; } .sell-h .ic { width: 44px; height: 44px; margin: 0; flex: none; } .sell-h > span { display: grid; gap: 2px; min-width: 0; } .sell-h strong { font-size: 15px; }
+.plan .sell .gold { font-size: 17px; } .sell-w { display: flex; align-items: center; gap: 12px; } .sell-w .dim { display: grid; }
+#tip.big { display: block; width: min(760px, calc(100vw - 16px)); max-width: none; padding: 14px 16px; border-color: var(--accent); }
+#tip.big[hidden] { display: none; }
+.big-h { display: flex; gap: 12px; align-items: center; } #tip.big .big-h strong { font-size: 18px; }
+#tip.big dl { display: flex; flex-wrap: wrap; gap: 6px 22px; margin: 10px 0 0; } #tip.big dt { color: var(--dim); font-size: 12px; } #tip.big dd { margin: 0; font-size: 15px; font-weight: 700; }
+#tip.big dd.hi { color: var(--up); } #tip.big dd.lo { color: var(--bad); } #tip.big > p { margin: 8px 0 0; font-size: 14px; }
+.big-line svg { display: block; } .big-line text { fill: var(--dim); font-size: 11px; } .big-line .mk { fill: var(--ink); font-size: 12px; font-weight: 600; paint-order: stroke; stroke: var(--panel); stroke-width: 4px; }
+.big-line circle.low { fill: var(--up); } .big-line circle.top { fill: var(--bad); }
+#tip.big .wk-days { grid-template-columns: repeat(7, 1fr); }
+.big-b { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 28px; align-items: start; margin-top: 4px; } .big-how .make-box { min-width: 0; margin: 0 0 6px; }
+@media (max-width: 759px) { #tip.big dl { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px 10px; } #tip.big dd { font-size: 14px; } #tip.big .wk-days { display: none; } .big-b { grid-template-columns: minmax(0, 1fr); } .big-how { display: none; } }
+
+/* 약초 시세 순위 */
+.find { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 12px 0; } .find label { font-weight: 600; } .find input { flex: 0 1 320px; min-width: 0; min-height: 40px; } .find .note { margin: 0; }
+.flow { display: inline-block; } .rank-n { color: var(--dim); font-weight: 700; } #prices td { white-space: nowrap; } #prices .dm { flex-basis: auto; }
+.spots { display: flex; flex-wrap: wrap; gap: 4px; min-width: 150px; } .spots button { padding: 3px 8px; font-size: 12.5px; min-height: 28px; }
+.way { margin-left: 6px; padding: 1px 6px; border: 1px solid var(--accent); border-radius: 4px; color: var(--accent); font-size: 11px; font-weight: 600; white-space: nowrap; } .way.make { border-color: var(--gold); color: var(--gold); }
+.plan-no summary { cursor: pointer; padding: 6px 0; font-size: 14px; } .plan .plan-no ul { margin: 4px 0 8px; padding: 0; list-style: none; font-size: 14px; } .plan .plan-no li { padding: 4px 0; } .plan .plan-no li::before { content: none; }
+@media (max-width: 760px) { .price-sort { flex-wrap: wrap; } .price-sort button { flex: 1 1 30%; } .spots button { min-height: 36px; } #prices td { white-space: normal; } #prices td:last-child { grid-column: 1 / -1; } }

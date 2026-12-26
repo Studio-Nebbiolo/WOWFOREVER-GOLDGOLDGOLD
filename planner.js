@@ -108,6 +108,31 @@
     return res;
   }
 
-  const api = { plan, planRate, simplex };
+  /* 제작품마다 재료를 사고 올리는 시간 setup(시간 단위)이 따로 드는 조합. 같은 제작품은 item.group이 같다.
+     그 시간에 캐서 버는 것보다 적게 남는 제작품을 하나씩 빼고, 남은 것도 하나씩 빼 보며 시간당 수익이 오르면 뺀다. */
+  function planSetup(items, stock, base, hours, setup) {
+    if (!hours || !setup) return { ...planRate(items, stock, base, hours), setup: 0 };
+    const solve = (ban) => {
+      const on = items.map((_, i) => i).filter((i) => !ban.has(items[i].group)), sub = on.map((i) => items[i]);
+      const tally = (r) => { const by = new Map(); r.counts.forEach((n, k) => { if (n) { const e = by.get(sub[k].group) || { gain: 0, time: setup }; e.gain += n * sub[k].gain; e.time += n * sub[k].time; by.set(sub[k].group, e); } }); return by; };
+      let r = planRate(sub, stock, base, hours), by = tally(r);
+      if (by.size) { r = planRate(sub, stock, base, hours + setup * by.size); by = tally(r); }
+      const counts = new Array(items.length).fill(0);
+      on.forEach((i, k) => { counts[i] = r.counts[k]; });
+      return { ...r, counts, by, setup: setup * by.size, rate: (base + r.gain) / (hours + r.craft + setup * by.size) };
+    };
+    let ban = new Set(), now = solve(ban);
+    for (;;) {
+      let worst = null, low = 0;
+      for (const [g, e] of now.by) { const v = e.gain - now.rate * e.time; if (v < low) { low = v; worst = g; } }
+      if (worst != null) { ban = new Set([...ban, worst]); now = solve(ban); continue; }
+      let better = null;
+      for (const g of now.by.keys()) { const b = new Set([...ban, g]), r = solve(b); if (r.rate > (better?.r.rate ?? now.rate) + 0.5) better = { b, r }; }
+      if (!better) return now;
+      ban = better.b; now = better.r;
+    }
+  }
+
+  const api = { plan, planRate, planSetup, simplex };
   if (typeof module !== 'undefined') module.exports = api; else root.PotionPlanner = api;
 })(typeof window === 'undefined' ? globalThis : window);

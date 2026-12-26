@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hahmlet:wght@600;800&display=swap">
-<link rel="stylesheet" href="style.css?v=ceac6b03b">
+<link rel="stylesheet" href="style.css?v=9124e9f1">
 </head>
 <body>
 <div class="hero" aria-hidden="true"></div>
@@ -31,6 +31,7 @@
 <nav class="tabs" role="tablist" aria-label="돈 버는 방법">
   <button type="button" role="tab" id="t-all" data-tab="all" data-pic="inv_misc_coin_02" aria-controls="p-all">한눈에 비교</button>
   <button type="button" role="tab" id="t-herb" data-tab="herb" data-pic="trade_herbalism" aria-controls="p-herb">약초채집</button>
+  <button type="button" role="tab" id="t-price" data-tab="price" data-pic="inv_misc_herb_icecap" aria-controls="p-price">약초 시세</button>
   <button type="button" role="tab" id="t-alch" data-tab="alch" data-pic="trade_alchemy" aria-controls="p-alch">연금술</button>
   <button type="button" role="tab" id="t-ore" data-tab="ore" data-pic="inv_pick_02" aria-controls="p-ore">채광</button>
   <button type="button" role="tab" id="t-dungeon" data-tab="dungeon" data-pic="inv_misc_key_13" aria-controls="p-dungeon">던전</button>
@@ -75,6 +76,7 @@
   <label>채집당 소요 <span><input id="gather" type="number" min="3" max="120" value="12"> 초</span></label>
   <label>경쟁자에게 뺏기는 비율 <span><input id="competition" type="number" min="0" max="90" step="5" value="30"> %</span></label>
   <label>지형 우회 <span><input id="detour" type="number" min="0" max="100" step="5" value="20"> %</span></label>
+  <label>물약마다 사고 올리는 시간 <span><input id="craft-setup" type="number" min="0" max="60" step="1" value="5"> 분</span></label>
   <label class="check"><input id="kelp" type="checkbox"> 갈래물풀(수중) 포함</label>
   <label>낭만 점수: 풍족한 수확
     <select id="harvest">
@@ -115,6 +117,11 @@
         <button type="button" data-plan="now">지금 시세로</button>
       </div>
       <dl id="plan-sum" class="facts"></dl>
+      <div id="plan-main">
+        <h4>주요 판매 물건</h4>
+        <p class="note">마우스를 올리거나 누르면 최근 일주일 시세와 자세한 정보가 크게 나옵니다.</p>
+        <div id="plan-sells" class="sells"></div>
+      </div>
       <div id="goal" class="goal">
         <h4>얼마나 캐야 하나</h4>
         <p id="goal-say"></p>
@@ -138,6 +145,7 @@
         </details>
       </div>
       <ol id="plan-steps"></ol>
+      <details id="plan-no" class="plan-no"><summary>만들지 않는 물약과 까닭</summary><ul></ul></details>
       <p id="plan-note" class="note"></p>
     </section>
     <div class="map-wrap">
@@ -227,12 +235,30 @@
     <li>한국 시세는 블리자드 공식 자료로 1시간마다 바뀝니다. 한국의 7일 최저가와 중간값은 이 시세의 지난 기록을 최근 하루는 1시간, 그 전은 4시간 간격으로 읽어 구하므로, 그 사이에 잠깐 더 쌌던 값은 놓칠 수 있습니다. 한두 개만 헐값에 올라온 적이 있어도 그 값이 7일 최저가가 됩니다. 다른 나라 시세와 30일 중간값은 플레이어가 애드온으로 올린 스캔이라 몇 시간에서 며칠 늦을 수 있고, 스캔마다 값이 크게 다르기도 합니다. 그래서 7일 중간값을 기본으로 쓰되, 지금 최저가가 더 싸면 최저가로 계산합니다. 7일이나 30일 중간값보다 크게 오른 약초에는 "급등" 표시가 붙습니다. 팔기 전에 게임 안 가격을 확인하고, 다르면 시세 칸을 고치세요.</li>
     <li>수요와 판매 추정은 한국만 나옵니다. 실제 판매 기록이 없어, 최근 24시간 동안 1시간마다 줄어든 매물 수를 더하고 빠진 총액을 개수로 나눠 얼마에 팔렸는지 어림합니다. 그 평균값이 최저가보다 25% 넘게 비싸면 기간이 끝났거나 거둔 것으로 보고 뺍니다. 최저가 근처에서 거둔 매물은 걸러지지 않아 실제보다 많을 수 있고, 같은 시간에 새로 올라온 매물에 가려 적게 잡힐 수도 있습니다. 가격대는 위쪽 끝을 포함하고, '머문 시간'은 경매장 최저가가 그 가격대에 있던 시간입니다. 하루에 빠진 매물이 평균 매물의 3배 이상이면 수요 많음, 1배가 안 되면 적음으로 적습니다.</li>
     <li>지도에 찍힌 지점이 모두 차 있는 것은 아닙니다. 약초마다 동시에 뜨는 개수가 정해져 있고, 캐면 같은 묶음의 다른 지점에 다시 나옵니다. 표의 "동시에 뜨는 곳"이 그 수이며 계산에 들어가 있습니다.</li>
-    <li>"물약으로 팔 때" 순위는 약초로 팔 때 가장 좋은 동선에서 한 시간 캔 약초를 최적 조합으로 만들어 판 금액을 채집과 제조 시간을 합쳐 시간당으로 나눈 값입니다. 병을 포함한 재료비와 수수료는 뺐습니다. 제조 시간은 물약 3~5초, 영약과 변환 25초입니다. 경매장과 상인을 오가는 시간은 넣지 않았습니다.</li>
+    <li>"물약으로 팔 때" 순위는 약초로 팔 때 가장 좋은 동선에서 한 시간 캔 약초를 최적 조합으로 만들어 판 금액을 채집과 제조 시간을 합쳐 시간당으로 나눈 값입니다. 병을 포함한 재료비와 수수료는 뺐습니다. 제조 시간은 물약 3~5초, 영약과 변환 25초입니다. 물약마다 재료를 사고 올리는 시간은 5분으로 어림했고 상세 설정에서 바꿀 수 있습니다. 이 시간을 다 쳐서, 그동안 약초를 더 캐는 것보다 덜 남는 물약은 만들지 않고 약초로 팝니다.</li>
     <li>한국처럼 하루 판매량 자료가 없는 서버가 있어, 최적 조합과 전략은 만든 물약이 모두 팔린다고 봅니다. 모자란 약초는 올라온 매물 수까지 삽니다. '물약당 제작 한도'를 넣으면 등록 수와 매물의 그 비율까지만 만들고 삽니다. 물약 값은 위에서 고른 기준과 지금 최저가 중 낮은 쪽을, 사는 재료는 높은 쪽을 씁니다. 위에 넣은 연금술 숙련도로 못 만드는 물약은 빠집니다.</li>
     <li>국가를 바꾸면 경매장 시세만 바뀝니다. 좌표, 드롭률, 상점가는 모든 나라가 같다고 봅니다.</li>
     <li>한 번에 많이 올리면 가격이 떨어집니다. 등록 보증금과 유찰도 계산에 없습니다.</li>
   </ul>
   <p class="credit">한국 지금 시세: <a href="https://loodatools.com/wow-ah/">loodatools</a>(블리자드 공식 API, 1시간마다 갱신). 7일·30일 중간값, 다른 나라 시세, 제작법: <a id="ahl" href="https://ahledger.com/">Prices from AHledger</a>. 약초 좌표: <a href="https://metabot.gg/ko_KR/wow-forever/map/farming">MetaBot.GG 약초·광석 지도</a>. 도안: <a href="https://metabot.gg/ko_KR/wow-forever/professions/alchemy">MetaBot.GG 연금술</a>, <a href="https://wow.gg/ko/professions/forever/alchemy">wow.gg</a>, <a href="https://www.method.gg/wow-forever/all-alchemy-recipes-and-best-alchemy-consumables-in-wow-forever">Method</a>. 아이콘 이름, 시전 시간, 물약 효과: <a href="https://www.wowhead.com/forever">Wowhead</a>. Blizzard Entertainment와 무관한 개인용 도구입니다.</p>
+</section>
+</div>
+
+<div id="p-price" role="tabpanel" aria-labelledby="t-price" hidden>
+<section class="block" aria-labelledby="price-h">
+  <h2 id="price-h" data-pic="inv_misc_herb_icecap">약초 시세 순위</h2>
+  <p class="note">약초와 함께 나오는 재료의 경매장 1개당 값입니다. 이름이나 그래프에 마우스를 올리면 최근 일주일 시세가 크게 나오고, 지역을 누르면 그 약초를 캐는 동선으로 갑니다.</p>
+  <div class="find"><label for="price-find">찾기</label><input id="price-find" type="search" placeholder="약초 이름이나 지역" autocomplete="off"><span id="price-count" class="note" role="status"></span></div>
+  <div class="seg sort price-sort" role="group" aria-label="정렬 기준">
+    <button type="button" data-price-sort="now">지금 비싼 순</button>
+    <button type="button" data-price-sort="low7">7일 최저가순</button>
+    <button type="button" data-price-sort="mid">평소 비싼 순</button>
+    <button type="button" data-price-sort="sold">많이 팔린 순</button>
+    <button type="button" data-price-sort="cheap">평소보다 싼 순</button>
+  </div>
+  <div class="scroll"><table id="prices" class="cards">
+    <thead><tr><th class="n">순위</th><th>약초</th><th class="n">지금 최저가</th><th class="n">7일 최저가</th><th class="n">평소(중간값)</th><th class="n">평소 대비</th><th>7일 흐름</th><th class="n">매물</th><th>24시간 판매(추정)</th><th>많이 나는 곳</th></tr></thead><tbody></tbody>
+  </table></div>
 </section>
 </div>
 
@@ -632,9 +658,9 @@
 <script src="made.js?v=32296c47b"></script>
 <script src="aid.js?v=f4fcc8ffb"></script>
 <script src="cook.js?v=a9b31350b"></script>
-<script src="planner.js?v=752a1598b"></script>
+<script src="planner.js?v=8da3d775"></script>
 <script src="week.js?v=467f74efb"></script>
-<script src="app.js?v=f12a9b9eb"></script>
-<script src="money.js?v=bef5c9c7b"></script>
+<script src="app.js?v=889a8bb6"></script>
+<script src="money.js?v=670879cf"></script>
 </body>
 </html>
