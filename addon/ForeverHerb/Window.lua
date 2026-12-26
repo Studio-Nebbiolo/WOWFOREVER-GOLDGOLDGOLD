@@ -242,8 +242,8 @@ local function drawArrow()
 		arrow.pic:Hide()
 	end
 	arrow.name:SetText(ns.ITEMS[p.i].name .. (guide.near and " — 이 근처입니다" or ""))
-	local chance = p.sure and "|cff80d95c실제로 나와 있음|r" or ("나올 확률 %d%%"):format(math.max(1, Model.Chance(ns.zone, p, GetTime()) * 100 + 0.5))
-	arrow.info:SetText(("%dm · %s\n%s"):format(guide.left or Model.Dist(me or p, p), chance,
+	local found = p.sure and " · |cff80d95c실제로 나와 있음|r" or ""
+	arrow.info:SetText(("%dm%s\n%s"):format(guide.left or Model.Dist(me or p, p), found,
 		guide.hostile and "|cffff6650상대 진영 마을을 지납니다|r" or guide.follow and "|cff9a9a9a지형을 따라가는 길|r" or "|cff9a9a9a직선 방향|r"))
 end
 
