@@ -184,7 +184,7 @@ local function drawDraft()
 	local other = ns.Other()
 	win.other:SetShown(other ~= nil)
 	if other then win.other:SetText(other.part .. " 보기") end
-	win.start:SetShown(d ~= nil); win.advise:SetShown(d ~= nil); win.minutes:SetShown(d ~= nil); win.mount:SetShown(d ~= nil)
+	win.start:SetShown(d ~= nil); win.harvest:SetShown(d ~= nil); win.advise:SetShown(d ~= nil); win.minutes:SetShown(d ~= nil); win.mount:SetShown(d ~= nil)
 	if not d then
 		win.head:SetText("채집 준비")
 		win.sub:SetText("이 지역에는 채집 자리 자료가 없습니다.")
@@ -217,6 +217,7 @@ local function drawDraft()
 		n, y = drawBrew(n, y, brew, true, off)
 	end
 	win.minutes:SetText(ns.db.minutes .. "분")
+	win.harvest:SetText(("낭만 %d점"):format(ns.char.harvest or 0))
 	for _, m in ipairs(MOUNTS) do if m[1] == ns.db.mount then win.mount:SetText(m[2]) end end
 	local ready = d.est and next(d.set)
 	win.start:SetEnabled(ready and true or false)
@@ -228,7 +229,7 @@ end
 -- 진행 화면
 local function drawSession()
 	local s, zone, y = ns.char.session, Model.Zone(ns.char.session.map), -76
-	win.other:Hide(); win.start:Hide(); win.advise:Hide(); win.minutes:Hide(); win.mount:Hide()
+	win.other:Hide(); win.start:Hide(); win.harvest:Hide(); win.advise:Hide(); win.minutes:Hide(); win.mount:Hide()
 	win.pause:Show(); win.skip:Show(); win.finish:Show(); win.bar:Show()
 	win.pause:SetText(s.done and "30분 더" or s.running and "멈춤" or "계속")
 	win.skip:SetEnabled(s.running and guide.target ~= nil)
@@ -377,8 +378,23 @@ function ns.BuildWindow()
 	win.other = button(win, "", 78, function() ns.Switch() end)
 	win.other:SetPoint("TOPRIGHT", -12, -30)
 	win.advise = button(win, "추천대로", 92, function() ns.Advise() end)
-	win.start = button(win, "채집 시작", WIDTH - 24, function() ns.Start() end)
-	win.start:SetPoint("BOTTOMLEFT", 12, 10)
+	win.harvest = button(win, "", 80, function()
+		ns.char.harvest = ((ns.char.harvest or 0) + 1) % 6
+		ns.Reckon()
+	end)
+	win.harvest:SetPoint("BOTTOMLEFT", 12, 10)
+	win.harvest:SetScript("OnEnter", function(self)
+		local tip = ForeverHerbTooltip
+		tip.owner = self
+		tip:SetOwner(self, "ANCHOR_LEFT")
+		tip:AddLine("낭만 점수: 풍족한 수확", unpack(GOLD))
+		tip:AddLine("유산 특전에 넣은 점수입니다. 누르면 0~5점으로 바뀝니다.", 1, 1, 1)
+		tip:AddLine("1점마다 희귀 재료(주름진 이끼, 장미갓, 가시덩굴)가 20%씩 더 나옵니다.", 1, 1, 1)
+		tip:Show()
+	end)
+	win.harvest:SetScript("OnLeave", function(self) ns.PotionTip(self) end)
+	win.start = button(win, "채집 시작", WIDTH - 24 - 88, function() ns.Start() end)
+	win.start:SetPoint("LEFT", win.harvest, "RIGHT", 8, 0)
 	win.minutes:SetPoint("BOTTOMLEFT", 12, 36)
 	win.mount:SetPoint("LEFT", win.minutes, "RIGHT", 8, 0)
 	win.advise:SetPoint("LEFT", win.mount, "RIGHT", 8, 0)

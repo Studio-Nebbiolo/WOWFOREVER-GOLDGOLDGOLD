@@ -103,11 +103,15 @@ function Model.Price(id)
 	return side[id]
 end
 
+-- 채집 1회에 덤 { 아이템, 기대 수량 }이 나오는 개수. 희귀 재료는 낭만 점수(유산 특전 '풍족한 수확') 1점마다 20%씩 더 나온다.
+local RARE = { [249399] = true, [249424] = true, [249274] = true } -- 주름진 이끼, 장미갓, 가시덩굴
+function Model.Bonus(e) return RARE[e[1]] and e[2] * (1 + 0.2 * (ns.char.harvest or 0)) or e[2] end
+
 -- 채집 1회의 경매장 수령액(동)
 function Model.NodeValue(i)
 	local h = ns.ITEMS[i]
 	local v = (Model.Price(h.id) or 0) * h.per
-	for _, e in ipairs(h.extra) do v = v + (Model.Price(e[1]) or 0) * e[2] end
+	for _, e in ipairs(h.extra) do v = v + (Model.Price(e[1]) or 0) * Model.Bonus(e) end
 	return v * AH_KEEP
 end
 
@@ -614,7 +618,7 @@ function Model.Haul(per, hours)
 	for i, nodes in pairs(per) do
 		local h = ns.ITEMS[i]
 		stock[h.id] = (stock[h.id] or 0) + nodes * h.per * hours
-		for _, e in ipairs(h.extra) do stock[e[1]] = (stock[e[1]] or 0) + nodes * e[2] * hours end
+		for _, e in ipairs(h.extra) do stock[e[1]] = (stock[e[1]] or 0) + nodes * Model.Bonus(e) * hours end
 	end
 	return stock
 end
