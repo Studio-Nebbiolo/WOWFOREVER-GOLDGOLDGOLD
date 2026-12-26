@@ -225,7 +225,7 @@ m:SetAllPoints(Minimap)
 m:SetFrameLevel(Minimap:GetFrameLevel() + 3)
 --[[ 미니맵의 자리는 속이 빈 도넛이다. 약초 찾기로 뜬 진짜 아이콘은 게임이 이 아래에 그리므로 가운데로 들여다보인다.
      나올 만한 자리는 종류별 색, 확인된 자리는 조금 큰 금색 ]]
-local DONUT, FOUND = 20, 25
+local DONUT, FOUND = 10, 13
 local dots = pool(function()
 	local t = m:CreateTexture(nil, "ARTWORK")
 	t:SetTexture(RING)
@@ -240,7 +240,7 @@ local function goalRing(color, size)
 	t:Hide()
 	return t
 end
-local goal, goal2 = goalRing(NOW, 30), goalRing(THEN, 26)
+local goal, goal2 = goalRing(NOW, 16), goalRing(THEN, 14)
 
 local function heading()
 	local f = C_CVar.GetCVar("rotateMinimap") == "1" and GetPlayerFacing() or 0
@@ -329,7 +329,7 @@ local function drawMinimap()
 			local x, y = spot(p)
 			if not x then return end
 			for _, q in ipairs(always and {} or placed) do
-				if (q[1] - x) ^ 2 + (q[2] - y) ^ 2 < 64 then return end
+				if (q[1] - x) ^ 2 + (q[2] - y) ^ 2 < 16 then return end
 			end
 			placed[#placed + 1] = { x, y }
 			over[#over + 1] = { p, zone, x, y }
@@ -411,7 +411,7 @@ local function hoverMinimap()
 		for _, e in ipairs(over) do
 			local dx, dy = cx / scale - mx - e[3], cy / scale - my - e[4]
 			local d = math.sqrt(dx * dx + dy * dy)
-			if d < DONUT / 2 then near[#near + 1] = { e[1], e[2], d } end
+			if d < 8 then near[#near + 1] = { e[1], e[2], d } end
 		end
 	end
 	showTip(m, "ANCHOR_LEFT", near)
