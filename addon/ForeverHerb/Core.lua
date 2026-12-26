@@ -1,0 +1,443 @@
+-- 채집 기록과 안내의 본체. 화면은 Window.lua와 Map.lua가 그린다.
+local ADDON, ns = ...
+local Model, Router = ns.Model, ns.Router
+
+BINDING_HEADER_FOREVERHERB = "약초 길잡이"
+BINDING_NAME_FOREVERHERB_TOGGLE = "창 열기/닫기"
+BINDING_NAME_FOREVERHERB_SKIP = "이 자리 건너뛰기"
+
+local HERBALISM, MINING = 182, 186
+local ARRIVE = 15      -- 미터. 이 안에 들어오면 도착
+local PASS = 20        -- 지나가면서 확인했다고 보는 거리
+local DWELL = 1.5      -- 초. 도착해서 이만큼 캐지 않으면 빈 자리로 보고 다음을 가리킨다(그 뒤에 캐도 기록된다)
+local AHEAD = 90       -- 미터. 이만큼 남으면 그다음 자리와 길을 미리 찾는다
+local STRAY = 35       -- 길에서 이만큼 벗어나면 다시 찾는다
+
+local function secret(v) return issecretvalue and issecretvalue(v) or false end
+ns.Secret = secret
+
+function ns.Print(text) DEFAULT_CHAT_FRAME:AddMessage("|cff7fd45c약초 길잡이|r " .. text) end
+
+---------------------------------------------------------------------------
+-- 내 상태
+---------------------------------------------------------------------------
+
+-- 내 위치 { n, w, c }. 던전처럼 위치를 알 수 없는 곳에서는 nil
+function ns.Me()
+	local n, w, _, c = UnitPosition("player")
+	if not n or secret(n) or secret(w) or secret(c) then return nil end
+	return { n = n, w = w, c = c }
+end
+
+local function rank(id)
+	local info = C_SkillInfo and C_SkillInfo.GetSkillLineInfoByID and C_SkillInfo.GetSkillLineInfoByID(id)
+	if info and info.rank and info.rank > 0 then return info.rank + (info.modifier or 0) end
+end
+
+-- 배운 채집 기술의 숙련도. 하나도 없으면 약초 300으로 보여 주고 guess = true
+function ns.Skill()
+	local s = { herb = rank(HERBALISM), ore = rank(MINING) }
+	if not s.herb and not s.ore then s.herb, s.guess = 300, true end
+	return s
+end
+
+function ns.Options()
+	local m = ns.db.mount
+	return { mount = m, gather = m > 1 and 15 or 12 }
+end
+
+---------------------------------------------------------------------------
+-- 무엇을 캘지 고르기
+---------------------------------------------------------------------------
+
+local estimating
+-- 예상치를 여러 프레임에 나눠 계산한다. done(결과)
+local function estimate(zone, set, done)
+	local copy = {}
+	for i in pairs(set) do copy[i] = true end
+	local co, started = nil, 0
+	co = coroutine.create(function()
+		return Model.Estimate(zone, copy, ns.Options(), function()
+			if debugprofilestop() - started > 5 then coroutine.yield() end
+		end)
+	end)
+	estimating = co
+	local function go()
+		if estimating ~= co then return end
+		started = debugprofilestop()
+		local ok, r = coroutine.resume(co)
+		if not ok then estimating = nil; geterrorhandler()(r) return end
+		if coroutine.status(co) == "dead" then estimating = nil; done(r) else C_Timer.After(0, go) end
+	end
+	go()
+end
+
+-- 지금 있는 지역의 준비 화면 자료. 고른 종류는 지역마다 기억한다.
+function ns.Prepare()
+	if ns.char.session then return end
+	local map = Model.ZoneMap(C_Map.GetBestMapForUnit("player"))
+	local zone = map and Model.Zone(map)
+	if not zone then
+		estimating, ns.draft = nil, nil
+		return ns.Changed()
+	end
+	local skill = ns.Skill()
+	local d = { map = map, zone = zone, skill = skill, set = {} }
+	local saved = ns.char.picked[map]
+	if saved then
+		for i in pairs(saved) do if zone.up[i] and Model.Can(i, skill) then d.set[i] = true end end
+	end
+	if not next(d.set) then d.set = Model.Recommend(zone, skill, ns.Options()) end
+	ns.draft = d
+	ns.Reckon()
+end
+
+function ns.Reckon()
+	local d = ns.draft
+	if not d then return end
+	estimate(d.zone, d.set, function(r) d.est = r; ns.Changed() end)
+	ns.Changed()
+end
+
+function ns.Pick(i, on)
+	local d = ns.draft
+	if not d then return end
+	d.set[i] = on or nil
+	ns.char.picked[d.map] = d.set
+	ns.Reckon()
+end
+
+function ns.Advise()
+	local d = ns.draft
+	if not d then return end
+	ns.char.picked[d.map] = nil
+	ns.Prepare()
+end
+
+---------------------------------------------------------------------------
+-- 채집 기록
+---------------------------------------------------------------------------
+
+local guide = {}
+ns.guide = guide -- { target, follow, hostile, state }
+
+function ns.Start()
+	local d = ns.draft
+	if ns.char.session or not d or not d.est or not next(d.set) then return end
+	local hours, goals, set = ns.db.minutes / 60, {}, {}
+	for i in pairs(d.set) do
+		set[i] = true
+		goals[i] = math.max(1, math.floor((d.est.per[i] or 0) * ns.ITEMS[i].per * hours + 0.5))
+	end
+	ns.char.session = {
+		map = d.map, set = set, goals = goals, goalGold = d.est.gold * hours, lap = d.est.lap,
+		seconds = ns.db.minutes * 60, elapsed = 0, picks = 0, counts = {}, running = true,
+	}
+	for _, p in ipairs(d.zone.pins) do p.seen, p.sure = nil, nil end
+	ns.Begin()
+	ns.Print(("%s에서 채집을 시작합니다. 목표 %d분, %s."):format(d.zone.name, ns.db.minutes, Model.Money(d.est.gold * hours)))
+end
+
+-- 시작하거나 다시 불러온 기록으로 안내를 켠다.
+function ns.Begin()
+	local s = ns.char.session
+	local zone = Model.Zone(s.map)
+	if not zone then return end
+	ns.zone = zone
+	zone.lap, zone.began = s.lap, GetTime()
+	Router.Load()
+	if s.running and not Router.Name() then
+		ns.Print("길찾기 애드온(Shortest Path Forever 또는 Polestar)이 없어 직선 방향으로 안내합니다.")
+	end
+	ns.Forget()
+	ns.Changed()
+end
+
+function ns.Pause()
+	local s = ns.char.session
+	if not s then return end
+	if s.done then s.done, s.running, s.seconds = nil, true, s.seconds + 1800 else s.running = not s.running end
+	ns.Forget()
+	ns.Changed()
+end
+
+function ns.Finish()
+	local s = ns.char.session
+	if not s then return end
+	ns.Print(("채집 기록: %d분 동안 %d번 캐서 %s (경매장 수수료 뺀 금액)."):format(math.floor(s.elapsed / 60 + 0.5), s.picks, Model.Money(ns.Earned())))
+	ns.char.session, ns.zone = nil, nil
+	ns.Forget()
+	ns.Prepare()
+end
+
+-- 지금까지 캔 것의 경매장 예상 금액(수수료 5% 뺌)
+function ns.Earned()
+	local s, sum = ns.char.session, 0
+	for id, n in pairs(s and s.counts or {}) do sum = sum + (Model.Price(id) or 0) * n end
+	return sum * Model.AH_KEEP
+end
+
+local choose -- 아래 '안내'에서 정한다
+local index -- 아이템 id -> ITEMS 번호
+local function itemIndex(id)
+	if not index then
+		index = {}
+		for i, h in ipairs(ns.ITEMS) do index[h.id] = i end
+	end
+	return index[id]
+end
+
+-- 게임의 전리품 문구(예: "아이템을 획득했습니다: %sx%d")를 찾기용 무늬로 바꾼다.
+local patterns
+local function lootOf(msg)
+	if not patterns then
+		patterns = {}
+		for _, f in ipairs({ LOOT_ITEM_SELF_MULTIPLE, LOOT_ITEM_PUSHED_SELF_MULTIPLE, LOOT_ITEM_SELF, LOOT_ITEM_PUSHED_SELF }) do
+			local p = f:gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%0"):gsub("%%%%s", "(.+)"):gsub("%%%%d", "(%%d+)")
+			patterns[#patterns + 1] = "^" .. p .. "$"
+		end
+	end
+	for _, p in ipairs(patterns) do
+		local link, n = msg:match(p)
+		local id = link and link:match("item:(%d+)")
+		if id then return tonumber(id), tonumber(n) or 1 end
+	end
+end
+
+-- 전리품 창을 열어 얻은 것만 센다. 우편이나 거래로 받은 약초는 세지 않는다.
+local looting, lootUntil, fresh = false, 0, false
+local function onLootOpen()
+	if not looting then looting, fresh = true, true end
+	lootUntil = math.huge
+end
+local function onLootClose()
+	looting, lootUntil = false, GetTime() + 2
+end
+
+local function onLoot(msg)
+	local s = ns.char.session
+	if not s or not s.running or secret(msg) or GetTime() > lootUntil then return end
+	local id, n = lootOf(msg)
+	if not id or not ns.NAMES[id] then return end
+	s.counts[id] = (s.counts[id] or 0) + n
+	local i = itemIndex(id)
+	if i then
+		if fresh then fresh = false; s.picks = s.picks + 1 end
+		local me = ns.Me()
+		local p = me and ns.zone and me.c == ns.zone.cont and Model.Nearest(ns.zone, me, 40, i)
+		if p then
+			p.seen, p.sure = GetTime(), nil
+			if p == guide.target then
+				-- 광맥은 여러 번 캐므로, 더 캐지 않고 잠시 지나면 다음 자리로 넘어간다
+				if ns.ITEMS[i].kind == "ore" then guide.near, guide.dwell = true, 0 else choose(me, p) end
+			end
+		end
+	end
+	ns.Changed()
+end
+
+---------------------------------------------------------------------------
+-- 안내
+---------------------------------------------------------------------------
+
+local turn = 0 -- 지난 요청의 늦은 답을 거르는 번호
+local casting = false
+
+function ns.Forget()
+	turn = turn + 1
+	for _, kind in ipairs({ "path", "costs", "path ahead", "costs ahead" }) do Router.Cancel(kind) end
+	guide.target, guide.follow, guide.hostile, guide.asked, guide.near, guide.dwell, guide.choosing = nil, nil, nil, nil, nil, nil, nil
+	guide.aim, guide.left, guide.after = nil, nil, nil
+	guide.version = (guide.version or 0) + 1
+end
+
+local function setFollow(points)
+	guide.follow = points and Router.Follow.New(points) or nil
+	guide.hostile = points and points.hostile or nil
+	guide.version = guide.version + 1
+end
+
+local function askPath(me)
+	local mine, target = turn, guide.target
+	guide.asked = GetTime()
+	Router.Path(ns.zone, me, target, function(points)
+		if mine ~= turn or target ~= guide.target then return end
+		setFollow(points)
+	end)
+end
+
+function ns.SetTarget(p, me)
+	ns.Forget()
+	guide.target = p
+	askPath(me)
+	ns.Changed()
+end
+
+-- 지금 자리를 다 보면 갈 곳을 미리 정해 길까지 찾아 둔다. guide.after = { p, points }
+local function lookAhead()
+	local s, zone, here, now, opt = ns.char.session, ns.zone, guide.target, GetTime(), ns.Options()
+	local mine, after = turn, {}
+	guide.after = after
+	local list = Model.Candidates(zone, s.set, here, now, opt, here)
+	if #list == 0 then return end
+	Router.Costs(zone, here, list, function(costs)
+		if mine ~= turn then return end
+		local p = costs and Model.Next(zone, s.set, here, now, opt, costs, here)[1] or list[1]
+		Router.Path(zone, here, p, function(points)
+			if mine == turn then after.p, after.points = p, points end
+		end, true)
+	end, true)
+end
+
+-- 다음에 나올 만한 자리를 고른다. 미리 찾아 둔 곳이 있으면 그리로, 없으면 후보까지 실제로 걷는 거리를 재 보고 정한다.
+function choose(me, skip)
+	local ready = guide.after
+	if ready and ready.p and not (ready.p.seen and GetTime() - ready.p.seen < 60) and Model.Dist(me, guide.target or me) < 60 then
+		ns.Forget()
+		guide.target, guide.asked = ready.p, GetTime()
+		setFollow(ready.points)
+		if not ready.points then askPath(me) end
+		return ns.Changed()
+	end
+	local s, zone, now, opt = ns.char.session, ns.zone, GetTime(), ns.Options()
+	ns.Forget()
+	guide.choosing = true
+	local mine = turn
+	local list = Model.Candidates(zone, s.set, me, now, opt, skip)
+	if #list == 0 then guide.choosing = nil return end
+	Router.Costs(zone, me, list, function(costs)
+		if mine ~= turn then return end
+		local at = ns.Me() or me
+		ns.SetTarget(costs and Model.Next(zone, s.set, me, now, opt, costs, skip)[1] or list[1], at)
+	end)
+end
+
+function ns.Skip()
+	local s, p = ns.char.session, guide.target
+	if not s or not s.running or not p then return end
+	p.seen, p.sure = GetTime(), nil
+	local me = ns.Me()
+	if me and me.c == ns.zone.cont then choose(me, p) end
+end
+
+-- 미니맵 점을 가리켜 확인한 자리로 바로 안내한다.
+function ns.Spotted(i, at)
+	local s, zone = ns.char.session, ns.zone
+	if not s or not s.running or not zone or at.c ~= zone.cont then return end
+	local p = Model.Nearest(zone, at, 60, i)
+	if not p or p.sure then return end
+	p.sure, p.seen = true, nil
+	local me = ns.Me()
+	if me then ns.SetTarget(p, me) end
+end
+
+local function tick(dt)
+	local s = ns.char.session
+	if not s or not s.running or not ns.zone then return end
+	s.elapsed = s.elapsed + dt
+	if s.elapsed >= s.seconds then
+		s.elapsed, s.running, s.done = s.seconds, false, true
+		ns.Forget()
+		PlaySound(SOUNDKIT and SOUNDKIT.IG_QUEST_LIST_COMPLETE or 878)
+		ns.Print(("목표 시간이 끝났습니다. 번 금액 %s / 목표 %s."):format(Model.Money(ns.Earned()), Model.Money(s.goalGold)))
+		return ns.Changed()
+	end
+	local me, zone, now = ns.Me(), ns.zone, GetTime()
+	guide.state = not me and "위치를 읽을 수 없는 곳입니다" or me.c ~= zone.cont and (zone.name .. "로 돌아가면 다시 안내합니다") or nil
+	if guide.state then return end
+	local busy = casting or looting or InCombatLockdown()
+	if not busy then
+		for _, p in ipairs(zone.pins) do
+			if s.set[p.i] and p ~= guide.target and not p.sure and Model.Dist(me, p) < PASS then p.seen = now end
+		end
+	end
+	local p = guide.target
+	if not p then
+		if not guide.choosing then choose(me) end
+		return
+	end
+	local d = Model.Dist(me, p)
+	local left, off
+	if guide.follow then guide.aim, left, off = guide.follow:Aim(me) else guide.aim, left = p, d end
+	guide.left = left
+	-- 바위에 걸친 자리는 길의 끝이 조금 못 미치므로, 길을 다 걸었으면 도착으로 친다
+	local here = d < ARRIVE or guide.follow and left < 5 and d < 32
+	if not guide.after and left < AHEAD then lookAhead() end
+	if here then
+		guide.near = true
+		guide.dwell = busy and 0 or (guide.dwell or 0) + dt
+	end
+	if not busy and guide.near and ((guide.dwell or 0) >= DWELL or d > ARRIVE + 25) then
+		p.seen, p.sure = now, nil
+		return choose(me, p)
+	end
+	if off and off > STRAY and now - (guide.asked or 0) > 3 then askPath(me) end
+end
+
+---------------------------------------------------------------------------
+-- 이벤트
+---------------------------------------------------------------------------
+
+local f = CreateFrame("Frame")
+ns.frame = f
+local on = {}
+f:SetScript("OnEvent", function(_, event, ...) on[event](...) end)
+
+function on.ADDON_LOADED(name)
+	if name == ADDON then
+		ForeverHerbDB = ForeverHerbDB or {}
+		ForeverHerbCharDB = ForeverHerbCharDB or {}
+		ns.db, ns.char = ForeverHerbDB, ForeverHerbCharDB
+		ns.db.minutes = ns.db.minutes or 60
+		ns.char.picked = ns.char.picked or {}
+	elseif name == "Blizzard_WorldMap" and ns.db then
+		ns.InstallMap()
+	end
+end
+
+function on.PLAYER_LOGIN()
+	ns.faction = UnitFactionGroup("player")
+	if not ns.db.mount then ns.db.mount = UnitLevel("player") >= 40 and 1.6 or 1 end
+	ns.BuildWindow()
+	ns.InstallMap()
+end
+
+-- 접속하거나 지역을 옮긴 직후에는 지도 자료가 늦게 준비되기도 해 조금 뒤에 읽는다.
+local function arrive()
+	C_Timer.After(1, function()
+		if ns.char.session then
+			if not ns.zone then ns.Begin() end
+		elseif ns.WindowShown() then
+			ns.Prepare()
+		end
+	end)
+end
+on.PLAYER_ENTERING_WORLD = arrive
+on.ZONE_CHANGED_NEW_AREA = arrive
+function on.SKILL_LINES_CHANGED() if ns.db and ns.WindowShown and ns.WindowShown() and not ns.char.session then ns.Prepare() end end
+on.LOOT_READY, on.LOOT_OPENED, on.LOOT_CLOSED = onLootOpen, onLootOpen, onLootClose
+on.CHAT_MSG_LOOT = onLoot
+function on.UNIT_SPELLCAST_START() casting = true end
+function on.UNIT_SPELLCAST_STOP() casting = false end
+
+for event in pairs(on) do
+	if event:find("^UNIT_") then f:RegisterUnitEvent(event, "player") else f:RegisterEvent(event) end
+end
+
+local wait = 0
+f:SetScript("OnUpdate", function(_, dt)
+	wait = wait + dt
+	if wait < 0.2 then return end
+	local step = wait
+	wait = 0
+	if ns.char then tick(step) end
+end)
+
+local commands = { ["시작"] = "Start", ["멈춤"] = "Pause", ["건너뛰기"] = "Skip", ["끝"] = "Finish" }
+SLASH_FOREVERHERB1, SLASH_FOREVERHERB2 = "/약초", "/fherb"
+SlashCmdList.FOREVERHERB = function(text)
+	local name = commands[strtrim(text or "")]
+	if name then ns[name]() else ns.Toggle() end
+end
+function ForeverHerb_Toggle() ns.Toggle() end
+function ForeverHerb_Skip() ns.Skip() end

@@ -72,3 +72,13 @@ PvP 서버 경매장 시세(한국, 북미, 유럽, 중국의 얼라이언스와
 - 약초·광맥 좌표와 지도: [MetaBot.GG 약초·광석 지도](https://metabot.gg/ko_KR/wow-forever/map/farming). 재사용하려면 출처 링크를 남겨야 합니다.
 
 Blizzard Entertainment와 무관한 개인 도구입니다. World of Warcraft 관련 상표와 자료의 권리는 Blizzard Entertainment에 있습니다.
+
+## 게임 애드온: 약초 길잡이
+
+`addon/ForeverHerb`는 와우 포에버(Interface 16001)용 애드온입니다.
+
+- 설치: `addon/ForeverHerb` 폴더를 `World of Warcraft/_forever_/Interface/AddOns/`에 복사하고 게임을 다시 켭니다.
+- 사용: `/약초`(또는 `/fherb`)나 세계 지도의 "약초 길잡이" 단추로 창을 열고 "채집 시작"을 누릅니다. 단축키는 게임의 단축키 설정에 있습니다.
+- 안내: 비운 지 오래된 자리일수록 나올 확률을 높게 보고, 앞으로 여섯 곳까지 이어 본 시간 대비 기대 수익으로 다음 자리를 고릅니다.
+- 지형 길찾기: Shortest Path Forever(공개 API)나 Polestar(길찾기 모듈)가 설치되어 있으면 실행 중에 불러 씁니다. 둘 다 없으면 직선 방향으로 안내합니다. 두 애드온의 코드나 지도는 들어 있지 않습니다.
+- 시세 갱신: 게임은 애드온의 인터넷 접속을 막으므로 시세는 `Prices.lua`에 들어 있습니다. `node build_addon.js prices`로 새로 만들어 다시 복사한 뒤 게임에서 `/reload`합니다. 좌표까지 새로 만들려면 `node build_addon.js`를 씁니다.

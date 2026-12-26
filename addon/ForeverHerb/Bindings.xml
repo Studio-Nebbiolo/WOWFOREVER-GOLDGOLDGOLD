@@ -1,0 +1,4 @@
+<Bindings>
+	<Binding name="FOREVERHERB_TOGGLE" header="FOREVERHERB" category="ADDONS">ForeverHerb_Toggle()</Binding>
+	<Binding name="FOREVERHERB_SKIP" category="ADDONS">ForeverHerb_Skip()</Binding>
+</Bindings>
