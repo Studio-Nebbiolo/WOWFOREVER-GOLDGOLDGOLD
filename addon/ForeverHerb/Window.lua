@@ -177,7 +177,7 @@ local function nextLine(s)
 	local p = guide.target
 	if guide.state or not p then return "|cff9a9a9a" .. (guide.state or "다음 자리를 찾는 중…") .. "|r" end
 	return ("다음: |cffffffff%s|r %s%s%s"):format(ns.ITEMS[p.i].name, guide.near and "이 근처" or ("%dm"):format(guide.left or 0),
-		p.sure and " |cff80d95c실제로 나와 있음|r" or "", guide.hostile and " |cffff6650상대 진영 마을 지남|r" or "")
+		p.sure and " · |cff80d95c실제로 나와 있음|r" or (" · 나올 확률 %d%%"):format(math.max(1, Model.Chance(ns.zone, p, GetTime()) * 100 + 0.5)), guide.hostile and "\n|cffff6650상대 진영 마을을 지나는 길|r" or "")
 end
 
 -- 0.5초마다 바뀌는 글자
@@ -194,6 +194,8 @@ local function drawClock()
 		lines[#lines + 1] = ("지금 속도 |cff%s시간당 %s|r (예상의 %d%%)"):format(pace >= want and "80d95c" or "ff9a5c", Model.Money(pace), want > 0 and pace / want * 100 or 0)
 	end
 	win.note:SetText(table.concat(lines, "\n"))
+	-- 상대 진영 마을 경고가 붙으면 한 줄 늘린다
+	win:SetHeight(win.list + (s.running and guide.target and not guide.state and guide.hostile and 130 or 114))
 end
 
 function ns.Refresh()
@@ -202,11 +204,12 @@ function ns.Refresh()
 	for k = n + 1, #rows do rows[k]:Hide() end
 	win.note:ClearAllPoints()
 	win.note:SetPoint("TOPLEFT", 12, y - 6)
+	win.list = -y
+	win:SetHeight(-y + 106)
 	drawClock()
 	win.legend:ClearAllPoints()
 	win.legend:SetPoint("BOTTOMLEFT", 12, ns.char.session and 40 or 66)
 	win.legend:SetShown(n > 0)
-	win:SetHeight(-y + (ns.char.session and 114 or 106))
 end
 
 function ns.Changed()
