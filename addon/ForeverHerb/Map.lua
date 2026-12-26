@@ -152,6 +152,7 @@ local m = CreateFrame("Frame", nil, Minimap)
 m:SetAllPoints(Minimap)
 m:SetFrameLevel(Minimap:GetFrameLevel() + 3)
 local dots = pool(function() return marker(m) end)
+local trail = pool(function() local l = m:CreateLine(nil, "BORDER"); l:SetColorTexture(1, 0.82, 0.2, 0.9); l:SetThickness(2); return l end)
 local goal = m:CreateTexture(nil, "OVERLAY")
 goal:SetTexture(RING)
 goal:SetVertexColor(1, 0.82, 0.2)
@@ -166,20 +167,45 @@ end
 local function drawMinimap()
 	local s, zone = ns.char and ns.char.session, ns.zone
 	local me = s and s.running and zone and ns.Me()
-	dots.Reset(); goal:Hide()
+	dots.Reset(); trail.Reset(); goal:Hide()
 	if me and me.c == zone.cont then
 		local r, half, now = C_Minimap.GetViewRadius(), Minimap:GetWidth() / 2, GetTime()
 		local c, n = heading()
-		-- 미니맵 위의 자리. 테두리 밖이면 clamp일 때만 가장자리로 당겨 돌려준다
-		local function spot(p, clamp)
+		-- 미니맵 가운데가 (0, 0), 테두리가 거리 1인 자리
+		local function at(p)
 			local dn, dw = p.n - me.n, p.w - me.w
-			local x, y = (dn * n - dw * c) / r, (dn * c + dw * n) / r
+			return (dn * n - dw * c) / r, (dn * c + dw * n) / r
+		end
+		local EDGE = 0.92
+		-- 화면 위치. 테두리 밖이면 clamp일 때만 가장자리로 당겨 돌려준다
+		local function spot(p, clamp)
+			local x, y = at(p)
 			local d = math.sqrt(x * x + y * y)
-			if d > 0.92 then
+			if d > EDGE then
 				if not clamp then return nil end
-				x, y = x / d * 0.92, y / d * 0.92
+				x, y = x / d * EDGE, y / d * EDGE
 			end
 			return x * half, y * half
+		end
+		-- 나에게서 다음 자리까지의 길. 테두리를 벗어나는 데서 끊는다
+		if guide.target then
+			local path, x0, y0 = guide.follow and guide.follow.points or { me, guide.target }, 0, 0
+			for k = guide.follow and guide.follow.at + 1 or 2, #path do
+				local x, y = at(path[k])
+				local out = x * x + y * y > EDGE * EDGE
+				if out then
+					-- 선분이 테두리 원과 만나는 점
+					local ax, ay = x - x0, y - y0
+					local A, B, C = ax * ax + ay * ay, x0 * ax + y0 * ay, x0 * x0 + y0 * y0 - EDGE * EDGE
+					local t = (-B + math.sqrt(math.max(0, B * B - A * C))) / A
+					x, y = x0 + ax * t, y0 + ay * t
+				end
+				local l = trail.Get()
+				l:SetStartPoint("CENTER", m, x0 * half, y0 * half)
+				l:SetEndPoint("CENTER", m, x * half, y * half)
+				x0, y0 = x, y
+				if out then break end
+			end
 		end
 		for _, p in ipairs(zone.pins) do
 			if s.set[p.i] and (p.sure or not p.temp) and math.abs(p.n - me.n) < r and math.abs(p.w - me.w) < r then
@@ -194,7 +220,7 @@ local function drawMinimap()
 			goal:Show()
 		end
 	end
-	dots.Trim()
+	dots.Trim(); trail.Trim()
 end
 
 --[[ 약초 찾기로 미니맵에 뜬 점은 게임이 애드온에 알려 주지 않는다. 대신 마우스가 가리키는 것의 이름은 읽을 수 있으므로,

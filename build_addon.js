@@ -1,5 +1,5 @@
 // 게임 애드온(addon/ForeverHerb)의 자료 파일을 만든다.
-//   node build_addon.js          좌표(Data.lua)와 화살표 그림까지 모두
+//   node build_addon.js          좌표(Data.lua)와 그림까지 모두
 //   node build_addon.js prices   시세(Prices.lua)만 새로
 const fs = require('fs');
 const path = require('path');
@@ -88,14 +88,6 @@ function tga(file, size, inside) {
   fs.writeFileSync(path.join(OUT, file), b);
 }
 function art() {
-  // 위를 가리키는 화살표: 왼쪽 면은 밝고 오른쪽 면은 어둡게, 가장자리는 검은 테두리
-  const half = (y, g) => { // 높이 y에서 화살표의 반너비. 꼬리는 안으로 파인다.
-    const top = 0.86 + g * 1.6, w = (top - y) * 0.46;
-    return y > top || y < -0.8 - g ? -1 : w;
-  };
-  const cut = (x, y, g) => y < -0.8 - g + (0.42 - g * 0.6) * (1 - Math.abs(x) / 0.76);
-  const body = (x, y, g) => Math.abs(x) <= half(y, g) && !cut(x, y, g);
-  tga('arrow.tga', 128, (x, y) => (body(x, y, 0) ? (x < 0 ? 1 : 0.72) : body(x, y, 0.06) ? 0 : null));
   tga('ring.tga', 64, (x, y) => { const r = Math.hypot(x, y); return r > 0.97 || r < 0.66 ? null : r > 0.9 || r < 0.73 ? 0 : 1; });
 }
 

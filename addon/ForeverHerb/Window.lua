@@ -1,4 +1,4 @@
--- 채집 준비·진행 창과 길 안내 화살표
+-- 채집 준비·진행 창
 local _, ns = ...
 local Model, guide = ns.Model, ns.guide
 
@@ -7,7 +7,7 @@ local GOLD, GRAY, GREEN, WHITE = { 1, 0.82, 0.2 }, { 0.62, 0.62, 0.62 }, { 0.5, 
 local MOUNTS = { { 1, "도보" }, { 1.6, "탈것 60%" }, { 2, "탈것 100%" } }
 local MINUTES = { 30, 60, 90, 120 }
 
-local win, arrow
+local win
 local rows = {}
 
 local function text(parent, font, color)
@@ -171,14 +171,23 @@ local function drawSession()
 	return n, y
 end
 
--- 1초마다 바뀌는 글자
+-- 다음에 갈 곳 한 줄
+local function nextLine(s)
+	if not s.running then return "" end
+	local p = guide.target
+	if guide.state or not p then return "|cff9a9a9a" .. (guide.state or "다음 자리를 찾는 중…") .. "|r" end
+	return ("다음: |cffffffff%s|r %s%s%s"):format(ns.ITEMS[p.i].name, guide.near and "이 근처" or ("%dm"):format(guide.left or 0),
+		p.sure and " |cff80d95c실제로 나와 있음|r" or "", guide.hostile and " |cffff6650상대 진영 마을 지남|r" or "")
+end
+
+-- 0.5초마다 바뀌는 글자
 local function drawClock()
 	local s = ns.char.session
 	if not s then return end
 	local earned = ns.Earned()
 	win.sub:SetText(("%s / %s  ·  %s%s"):format(clock(s.elapsed), clock(s.seconds), win.done or "", s.done and "  ·  끝" or not s.running and "  ·  멈춤" or ""))
 	win.bar:SetValue(s.elapsed / s.seconds)
-	local lines = { ("번 금액 |cffffd133%s|r / 목표 %s"):format(Model.Money(earned), Model.Money(s.goalGold)) }
+	local lines = { nextLine(s), ("번 금액 |cffffd133%s|r / 목표 %s"):format(Model.Money(earned), Model.Money(s.goalGold)) }
 	-- 처음 몇 분은 속도가 크게 흔들리므로 3분부터 보여 준다
 	if s.elapsed >= 180 then
 		local pace, want = earned / s.elapsed * 3600, s.goalGold / s.seconds * 3600
@@ -197,7 +206,7 @@ function ns.Refresh()
 	win.legend:ClearAllPoints()
 	win.legend:SetPoint("BOTTOMLEFT", 12, ns.char.session and 40 or 66)
 	win.legend:SetShown(n > 0)
-	win:SetHeight(-y + (ns.char.session and 96 or 106))
+	win:SetHeight(-y + (ns.char.session and 114 or 106))
 end
 
 function ns.Changed()
@@ -212,39 +221,6 @@ function ns.Toggle()
 	win:SetShown(not win:IsShown())
 	ns.db.shown = win:IsShown()
 	if win:IsShown() then if ns.char.session then ns.Refresh() else ns.Prepare() end end
-end
-
----------------------------------------------------------------------------
--- 화살표
----------------------------------------------------------------------------
-
-local function drawArrow()
-	local s, p = ns.char.session, guide.target
-	if not s or not s.running then return arrow:Hide() end
-	arrow:Show()
-	if guide.state or not p then
-		arrow.pic:Hide(); arrow.icon:Hide()
-		arrow.name:SetText(guide.state or "다음 자리를 찾는 중…")
-		arrow.info:SetText("")
-		return
-	end
-	local me, facing = ns.Me(), GetPlayerFacing()
-	local aim = guide.aim or p
-	arrow.icon:Show()
-	arrow.icon:SetTexture(C_Item.GetItemIconByID(ns.ITEMS[p.i].id) or 134400)
-	if me and facing and not ns.Secret(facing) and not guide.near then
-		local turn = math.atan2(aim.w - me.w, aim.n - me.n) - facing
-		local off = math.abs((turn + math.pi) % (2 * math.pi) - math.pi) / math.pi -- 0 정면, 1 뒤
-		arrow.pic:Show()
-		arrow.pic:SetRotation(turn)
-		arrow.pic:SetVertexColor(math.min(1, 0.45 + off * 1.4), math.max(0.35, 0.9 - off * 0.6), 0.3)
-	else
-		arrow.pic:Hide()
-	end
-	arrow.name:SetText(ns.ITEMS[p.i].name .. (guide.near and " — 이 근처입니다" or ""))
-	local found = p.sure and " · |cff80d95c실제로 나와 있음|r" or ""
-	arrow.info:SetText(("%dm%s\n%s"):format(guide.left or Model.Dist(me or p, p), found,
-		guide.hostile and "|cffff6650상대 진영 마을을 지납니다|r" or guide.follow and "|cff9a9a9a지형을 따라가는 길|r" or "|cff9a9a9a직선 방향|r"))
 end
 
 ---------------------------------------------------------------------------
@@ -304,31 +280,11 @@ function ns.BuildWindow()
 	date:SetPoint("TOPRIGHT", -34, -13)
 	date:SetText("시세 " .. ns.PRICE_DATE)
 
-	arrow = CreateFrame("Frame", "ForeverHerbArrow", UIParent)
-	arrow:SetSize(170, 120)
-	movable(arrow, "arrowAt", 0, 220)
-	arrow.pic = arrow:CreateTexture(nil, "ARTWORK")
-	arrow.pic:SetSize(56, 56)
-	arrow.pic:SetPoint("TOP", 0, 0)
-	arrow.pic:SetTexture("Interface\\AddOns\\ForeverHerb\\arrow")
-	arrow.name = text(arrow, "GameFontNormal")
-	arrow.name:SetPoint("TOP", 0, -62)
-	arrow.icon = arrow:CreateTexture(nil, "ARTWORK")
-	arrow.icon:SetSize(16, 16)
-	arrow.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-	arrow.icon:SetPoint("RIGHT", arrow.name, "LEFT", -5, 0)
-	arrow.info = text(arrow)
-	arrow.info:SetPoint("TOP", 0, -80)
-	arrow.info:SetJustifyH("CENTER")
-	arrow.info:SetWordWrap(true)
-	arrow.info:SetSpacing(2)
-	arrow:Hide()
-
 	win:SetShown(ns.db.shown == true)
-	local fast, slow = 0, 0
+	ns.db.arrowAt = nil -- 예전 판의 화살표 위치
+	local slow = 0
 	ns.frame:HookScript("OnUpdate", function(_, dt)
-		fast, slow = fast + dt, slow + dt
-		if fast >= 0.03 then fast = 0; drawArrow() end
+		slow = slow + dt
 		if slow >= 0.5 then
 			slow = 0
 			if win:IsShown() and ns.char.session then
