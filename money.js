@@ -422,6 +422,10 @@
     $('levels').replaceChildren(...F.levels.map(([lv, what, g], i) => el('div', {}, pic(['inv_misc_head_murloc_01', 'ability_hunter_pet_wolf', 'ability_hunter_pet_turtle', 'spell_nature_earthbind'][i]), el('dt', { textContent: `${lv}레벨` }), el('dd', {}, `${what} `, el('span', { className: 'gold', textContent: `시간당 ${g}골드` })))));
   }
 
+  /* ---------- 채집 지도 ---------- */
+  let nodeMap = null; // 지형 그림은 탭을 처음 열 때 받는다
+  function drawNodes() { nodeMap ??= window.NodeMap(); }
+
   /* ---------- 약초 시세 ---------- */
   const { weekOf, spark, big, DEMAND, HERBS, MATS, byId, HYJAL, zonesOf, pickHerb } = window.App, atHyjal = new Set(HYJAL.map((x) => x[0]));
   const PRICE_SORT = { now: (x) => x.now, low7: (x) => x.low7, mid: (x) => x.mid, sold: (x) => x.w?.demand && x.w.sold, cheap: (x) => x.gap != null && -x.gap };
@@ -454,7 +458,7 @@
   $('price-find').oninput = drawPrice;
   for (const b of document.querySelectorAll('[data-price-sort]')) b.onclick = () => { priceSort = b.dataset.priceSort; store.set('price-sort', priceSort); drawPrice(); };
 
-  const DRAW = { all: drawAll, herb() {}, price: drawPrice, alch() {}, ore: drawOre, dungeon() { drawZf(); drawDungeons(); }, hunt() { drawFarms(['skin', 'mob']); }, fish() { drawFish(); drawFarms(['fish']); }, cook: drawCook, aid: drawAid, enchant: drawEnchant, craft: drawCraft, trade() { drawWrits(); drawFlips(); drawFavor(); drawCross(); } };
+  const DRAW = { all: drawAll, herb() {}, price: drawPrice, nodes: drawNodes, alch() {}, ore: drawOre, dungeon() { drawZf(); drawDungeons(); }, hunt() { drawFarms(['skin', 'mob']); }, fish() { drawFish(); drawFarms(['fish']); }, cook: drawCook, aid: drawAid, enchant: drawEnchant, craft: drawCraft, trade() { drawWrits(); drawFlips(); drawFavor(); drawCross(); } };
   const draw = () => DRAW[tab]?.();
   $('ore-copy-way').onclick = () => copyWay('ore-');
   $('ore-skill').value = store.get('ore-skill', 300);

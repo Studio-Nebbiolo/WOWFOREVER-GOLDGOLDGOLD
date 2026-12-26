@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hahmlet:wght@600;800&display=swap">
-<link rel="stylesheet" href="style.css?v=9124e9f1b">
+<link rel="stylesheet" href="style.css?v=8c5a79dd">
 </head>
 <body>
 <div class="hero" aria-hidden="true"></div>
@@ -31,6 +31,7 @@
 <nav class="tabs" role="tablist" aria-label="돈 버는 방법">
   <button type="button" role="tab" id="t-all" data-tab="all" data-pic="inv_misc_coin_02" aria-controls="p-all">한눈에 비교</button>
   <button type="button" role="tab" id="t-herb" data-tab="herb" data-pic="trade_herbalism" aria-controls="p-herb">약초채집</button>
+  <button type="button" role="tab" id="t-nodes" data-tab="nodes" data-pic="inv_misc_map_01" aria-controls="p-nodes">채집 지도</button>
   <button type="button" role="tab" id="t-price" data-tab="price" data-pic="inv_misc_herb_icecap" aria-controls="p-price">약초 시세</button>
   <button type="button" role="tab" id="t-alch" data-tab="alch" data-pic="trade_alchemy" aria-controls="p-alch">연금술</button>
   <button type="button" role="tab" id="t-ore" data-tab="ore" data-pic="inv_pick_02" aria-controls="p-ore">채광</button>
@@ -241,6 +242,28 @@
     <li>한 번에 많이 올리면 가격이 떨어집니다. 등록 보증금과 유찰도 계산에 없습니다.</li>
   </ul>
   <p class="credit">한국 지금 시세: <a href="https://loodatools.com/wow-ah/">loodatools</a>(블리자드 공식 API, 1시간마다 갱신). 7일·30일 중간값, 다른 나라 시세, 제작법: <a id="ahl" href="https://ahledger.com/">Prices from AHledger</a>. 약초 좌표: <a href="https://metabot.gg/ko_KR/wow-forever/map/farming">MetaBot.GG 약초·광석 지도</a>. 도안: <a href="https://metabot.gg/ko_KR/wow-forever/professions/alchemy">MetaBot.GG 연금술</a>, <a href="https://wow.gg/ko/professions/forever/alchemy">wow.gg</a>, <a href="https://www.method.gg/wow-forever/all-alchemy-recipes-and-best-alchemy-consumables-in-wow-forever">Method</a>. 아이콘 이름, 시전 시간, 물약 효과: <a href="https://www.wowhead.com/forever">Wowhead</a>. Blizzard Entertainment와 무관한 개인용 도구입니다.</p>
+</section>
+</div>
+
+<div id="p-nodes" role="tabpanel" aria-labelledby="t-nodes" hidden>
+<section class="block" aria-labelledby="nodes-h">
+  <h2 id="nodes-h" data-pic="inv_misc_map_01">채집 지도</h2>
+  <p class="note">약초와 광석을 고르면 자리가 두 대륙 지도에 찍힙니다. 휠이나 두 손가락으로 확대하고 끌어서 옮깁니다. 점에 마우스를 올리거나 누르면 좌표가 나옵니다.</p>
+  <div class="nodes">
+    <div class="nodes-list">
+      <div class="nodes-kind"><h3>약초 <small>숙련도</small></h3><button type="button" id="nodes-herb-all">모두</button></div>
+      <div id="nodes-herb" role="group" aria-label="약초"></div>
+      <div class="nodes-kind"><h3>광석 <small>숙련도</small></h3><button type="button" id="nodes-ore-all">모두</button></div>
+      <div id="nodes-ore" role="group" aria-label="광석"></div>
+    </div>
+    <div class="map-wrap">
+      <div class="map" id="nodes-map"></div>
+      <div class="map-tools"><button type="button" id="nodes-in" aria-label="확대">+</button><button type="button" id="nodes-out" aria-label="축소">−</button><button type="button" id="nodes-all">전체 지도</button><button type="button" id="nodes-none">모두 지우기</button></div>
+    </div>
+  </div>
+  <ul id="nodes-sum" class="nodes-sum"></ul>
+  <p class="note">약초와 광석이 나올 수 있는 모든 자리입니다. 한꺼번에 다 나오지는 않고, 캐면 다른 자리에서 다시 나옵니다. 하이잘 산은 공개된 좌표가 없습니다.</p>
+  <p class="credit">좌표: <a href="https://metabot.gg/">MetaBot.GG</a>. 지형: 와우 포에버 클라이언트.</p>
 </section>
 </div>
 
@@ -647,7 +670,8 @@
 <script src="data.js?v=c9815270b"></script>
 <script src="route.js?v=b8d03352b"></script>
 <script src="model.js?v=7251e4fdb"></script>
-<script src="worldmap.js?v=edc4fe47b"></script>
+<script src="terrain.js?v=33f4c18c"></script>
+<script src="worldmap.js?v=4aac230f"></script>
 <script src="items.js?v=b956ee97b"></script>
 <script src="crafts.js?v=18e60d6bb"></script>
 <script src="ore.js?v=0e386b0bb"></script>
@@ -661,6 +685,7 @@
 <script src="planner.js?v=8da3d775b"></script>
 <script src="week.js?v=467f74efb"></script>
 <script src="app.js?v=889a8bb6b"></script>
-<script src="money.js?v=670879cfb"></script>
+<script src="nodes.js?v=f49186d8"></script>
+<script src="money.js?v=aa2ced3b"></script>
 </body>
 </html>
