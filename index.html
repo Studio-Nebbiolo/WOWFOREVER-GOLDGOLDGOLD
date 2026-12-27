@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hahmlet:wght@600;800&display=swap">
-<link rel="stylesheet" href="style.css?v=8c5a79dd">
+<link rel="stylesheet" href="style.css?v=46beefbb">
 </head>
 <body>
 <div class="hero" aria-hidden="true"></div>
@@ -288,6 +288,41 @@
 </div>
 
 <div id="p-alch" role="tabpanel" aria-labelledby="t-alch" hidden>
+<section class="block" aria-labelledby="potion-h">
+  <h2 id="potion-h" data-pic="inv_potion_97">물약 판매량 순위</h2>
+  <p class="note">연금술로 만드는 물약과 비약을 모두 모았습니다. 가격대를 정하고 정렬을 바꾸면 많이 팔리면서 비싼 것, 재료값이 덜 드는 것을 찾을 수 있습니다. 이름에 마우스를 올리면 일주일 시세가 크게 나옵니다.</p>
+  <div class="mix-opts potion-opts">
+    <div class="field"><span id="potion-range">1개당 가격대</span><div class="between" role="group" aria-labelledby="potion-range"><input id="potion-min" type="number" min="0" step="1" placeholder="처음" aria-label="가격대 시작(실버)"> 실버 ~ <input id="potion-max" type="number" min="0" step="1" placeholder="끝" aria-label="가격대 끝(실버)"> 실버</div></div>
+    <label>24시간 판매 <span><input id="potion-sold" type="number" min="0" step="100" placeholder="0"> 개 이상</span></label>
+    <label>재료비 <span>판매가의 <input id="potion-cost" type="number" min="1" step="10" placeholder="제한 없음"> % 이하</span></label>
+  </div>
+  <div class="seg sort potion-band" role="group" aria-label="가격대 바로 고르기">
+    <button type="button" data-band="">모든 가격</button>
+    <button type="button" data-band="0-10">10실버 이하</button>
+    <button type="button" data-band="10-50">10~50실버</button>
+    <button type="button" data-band="50-100">50실버~1골드</button>
+    <button type="button" data-band="100-">1골드 이상</button>
+  </div>
+  <div class="seg sort potion-sort" role="group" aria-label="정렬 기준">
+    <button type="button" data-potion-sort="sold">많이 팔린 순</button>
+    <button type="button" data-potion-sort="worth">많이 팔리고 많이 남는 순</button>
+    <button type="button" data-potion-sort="now">비싼 순</button>
+    <button type="button" data-potion-sort="gain">1개당 많이 남는 순</button>
+    <button type="button" data-potion-sort="share">재료비 비율 낮은 순</button>
+  </div>
+  <div class="filters"><label class="check"><input id="potion-other" type="checkbox"> 염료, 변환 재료, 설치물도 보기</label></div>
+  <p id="potion-count" class="note" role="status"></p>
+  <div class="scroll"><table id="potions" class="cards">
+    <thead><tr><th class="n">순위</th><th>물약</th><th class="n">지금 최저가</th><th class="n">평소(중간값)</th><th class="n">24시간 판매(추정)</th><th class="n">재료비(1개당)</th><th class="n">1개 팔면 남는 돈</th><th class="n">하루 시장 이익</th><th class="n">매물</th></tr></thead><tbody></tbody>
+  </table></div>
+  <button type="button" id="potion-more" class="more" hidden>모두 보기</button>
+  <details class="potion-how"><summary>계산 방법</summary><ul>
+    <li>가격대는 지금 경매장 최저가로 거릅니다. 매물이 없으면 7일 중간값으로 봅니다.</li>
+    <li>판매량은 1시간마다 줄어든 매물로 어림한 값이며, 이 진영의 모든 판매자를 합친 것입니다. 매물이 적어 어림할 수 없으면 '-'로 나옵니다. 한국이 아닌 나라는 AHledger의 하루 판매량을 씁니다.</li>
+    <li>남는 돈은 판매가에서 경매장 수수료 5%와 재료비를 뺀 값입니다. 판매가는 화면 위쪽의 '판매가 기준'을 따르며, 처음에는 7일 중간값과 지금 최저가 중 낮은 값입니다. 재료비는 약초를 모두 경매장에서 산다고 본 값이라, 직접 캐면 더 남습니다.</li>
+    <li>하루 시장 이익은 24시간 판매량에 1개당 남는 돈을 곱한 값입니다. 혼자 벌 수 있는 금액이 아니라 물약끼리 견주는 용도입니다.</li>
+  </ul></details>
+</section>
 <section class="block" aria-labelledby="alch-h">
   <h2 id="alch-h" data-pic="inv_potion_54">재료를 사서 만들어 팔기</h2>
   <p class="note">경매장에서 재료를 모두 사서 물약과 영약을 만들어 되팔 때 남는 돈입니다. 추천 제작량은 재료와 완성품 매물의 일정 비율까지만 잡습니다. 그보다 많이 사고팔면 가격이 움직입니다.</p>
@@ -687,8 +722,8 @@
 <script src="cook.js?v=eb7a21c9"></script>
 <script src="planner.js?v=b317215c"></script>
 <script src="week.js?v=30ba4ade"></script>
-<script src="app.js?v=5212fa84"></script>
+<script src="app.js?v=0833a2e0"></script>
 <script src="nodes.js?v=5bbcb457"></script>
-<script src="money.js?v=82b113d5"></script>
+<script src="money.js?v=b4da77e2"></script>
 </body>
 </html>

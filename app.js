@@ -939,7 +939,7 @@
   };
 
   // money.js(채광, 던전, 제작 탭)가 함께 쓰는 것들
-  window.App = { house, market, regionName, $, API, M, COLORS, el, pic, thumb, put, icon, item, items, label, num, money, price, spike, saleNow, options, get, fetchPrices, reprice, state, store, mine, priceInput, showWay, copyWay, alchPlans, plansOf, hourPlan, drawHour, planRow, vendor, clock, kor, attachWeek, weekBasis, weekOf, monthSince, spark, big, DEMAND, HERBS, MATS, byId, skillOf, slugOf, HYJAL, zonesOf: (h) => [...(HERB_ZONES[h] || [])].sort((a, b) => b[1] - a[1]),
+  window.App = { house, market, regionName, $, API, M, COLORS, el, pic, thumb, put, icon, item, items, label, num, money, price, spike, saleNow, options, get, fetchPrices, reprice, state, store, mine, priceInput, showWay, copyWay, alchPlans, plansOf, hourPlan, drawHour, planRow, vendor, clock, kor, margin, howTo, madeName, attachWeek, weekBasis, weekOf, monthSince, spark, big, DEMAND, HERBS, MATS, byId, skillOf, slugOf, HYJAL, zonesOf: (h) => [...(HERB_ZONES[h] || [])].sort((a, b) => b[1] - a[1]),
     pickHerb(zone, herb) { pickZone(zone); state.manual = new Set([herb]); drawZone(); } };
 
   function pickFaction(f) {

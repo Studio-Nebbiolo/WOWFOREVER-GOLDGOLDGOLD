@@ -498,3 +498,9 @@ tbody tr:hover { background: color-mix(in srgb, var(--raise) 55%, transparent); 
   #nodes-map { height: min(88vw, 64vh); } .nodes-kind button { min-height: 36px; min-width: 56px; }
 }
 [data-tab=nodes] .basis { display: none; } /* 시세를 쓰지 않는 탭 */
+/* 물약 판매량 순위 */
+.field { display: grid; gap: 4px; font-size: 13px; color: var(--dim); } .between { white-space: nowrap; } .potion-opts input { width: 84px; } #potion-cost { width: 96px; }
+.potion-band, .potion-sort { margin: 10px 0; flex-wrap: wrap; } .potion-band { max-width: 620px; } .potion-sort { max-width: 860px; }
+#potions td { vertical-align: top; } #potions td.n { white-space: nowrap; } #potions .dm { flex-basis: auto; } #potions .how { max-width: 420px; }
+.potion-how { margin-top: 14px; color: var(--dim); font-size: 14px; } .potion-how summary { cursor: pointer; }
+@media (max-width: 760px) { .potion-band button, .potion-sort button { flex: 1 1 30%; min-height: 40px; } #potions td:first-child { grid-column: 1 / 2; } #potions td:nth-child(2):not([colspan]) { grid-column: 2 / -1; } #potions td:nth-child(2)::before { content: none; } #potions .how { max-width: none; } }
