@@ -329,6 +329,189 @@ function ns.Changed()
 	ns.Refresh()
 end
 
+---------------------------------------------------------------------------
+-- 내 경매 창과 판매 알림
+---------------------------------------------------------------------------
+
+local LINE = 38
+local shop, toast
+local lots = {}
+
+local function lot(k)
+	if lots[k] then return lots[k] end
+	local r = CreateFrame("Frame", nil, shop)
+	r.icon = r:CreateTexture(nil, "ARTWORK")
+	r.icon:SetSize(24, 24)
+	r.icon:SetPoint("LEFT", 0, 0)
+	r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+	r.value, r.under, r.name, r.sub = text(r), text(r, nil, GRAY), text(r), text(r, nil, GRAY)
+	r.value:SetPoint("TOPRIGHT", 0, -1)
+	r.under:SetPoint("BOTTOMRIGHT", 0, 1)
+	r.name:SetPoint("TOPLEFT", 32, -1)
+	r.name:SetPoint("RIGHT", r.value, "LEFT", -6, 0)
+	r.sub:SetPoint("BOTTOMLEFT", 32, 1)
+	r:SetSize(WIDTH - 24, LINE - 4)
+	lots[k] = r
+	return r
+end
+
+local function span(sec)
+	return sec < 3600 and math.max(1, math.floor(sec / 60)) .. "분" or sec < 172800 and math.floor(sec / 3600) .. "시간" or math.floor(sec / 86400) .. "일"
+end
+
+local MOST_LOTS, MOST_SOLD = 8, 5
+function ns.DrawSales()
+	local b = ns.Sales()
+	if win then win.sales:SetText((b.fresh or 0) > 0 and ("내 경매 (판매 %d)"):format(b.fresh) or "내 경매") end
+	if not shop or not shop:IsShown() then return end
+	b.fresh = 0
+	win.sales:SetText("내 경매")
+	local now = GetServerTime()
+	local today, week, wait = ns.Income()
+	shop.sum:SetText(("오늘 번 금액 |cffffd133%s|r\n최근 7일 |cffffd133%s|r\n우편으로 올 돈 |cffffd133%s|r"):format(Model.Money(today), Model.Money(week), Model.Money(wait)))
+	shop.sub:SetText(b.seen and "경매장에서 본 때: " .. (now - b.seen < 60 and "방금" or span(now - b.seen) .. " 전") or "경매장을 한 번 열면 목록이 채워집니다")
+	shop.sound:SetText(ns.db.quiet and "소리 꺼짐" or "소리 켜짐")
+	-- 같은 물건을 같은 값에 올린 것은 한 줄로 모은다
+	local groups, list = {}, {}
+	for _, o in pairs(b.own) do
+		local state = o.state == "on" and o.ends and o.ends <= now and "over" or o.state
+		local key = o.id .. ":" .. (o.each or 0) .. ":" .. state
+		local g = groups[key]
+		if not g then
+			g = { id = o.id, name = o.name, each = o.each, state = state, n = 0, count = 0 }
+			groups[key], list[#list + 1] = g, g
+		end
+		g.n, g.count, g.hit = g.n + o.n, g.count + 1, g.hit or o.hit
+		if o.ends then g.ends = math.min(g.ends or o.ends, o.ends) end
+	end
+	local order = { sold = 1, on = 2, over = 3 }
+	table.sort(list, function(x, y)
+		if x.state ~= y.state then return order[x.state] < order[y.state] end
+		local p, q = x.n * (x.each or 0), y.n * (y.each or 0)
+		if p ~= q then return p > q end
+		return x.id < y.id
+	end)
+	local k, y = 0, -112
+	local function put(id, name, value, sub, under, color, warn)
+		k = k + 1
+		local r = lot(k)
+		r:ClearAllPoints()
+		r:SetPoint("TOPLEFT", 12, y)
+		r.icon:SetTexture(id and C_Item.GetItemIconByID(id) or 134400)
+		r.name:SetText(name); r.value:SetText(value); r.sub:SetText(sub); r.under:SetText(under)
+		r.name:SetTextColor(unpack(color)); r.value:SetTextColor(unpack(color))
+		r.under:SetTextColor(unpack(warn and OLD or GRAY))
+		r:Show()
+		y = y - LINE
+	end
+	shop.head1:SetText(("올린 물건 %d건"):format((function() local n = 0 for _ in pairs(b.own) do n = n + 1 end return n end)()))
+	for i = 1, math.min(MOST_LOTS, #list) do
+		local g = list[i]
+		local each = g.each and "개당 " .. Model.Money(g.each) or ""
+		local name = ("%s %d개"):format(g.name, g.n)
+		if g.state == "sold" then
+			put(g.id, name, "팔림", each, "대금은 우편으로", GREEN)
+		elseif g.state == "over" then
+			put(g.id, name, "기간 끝남", each, "우편함 확인", GRAY)
+		else
+			-- 시세가 너무 오래됐으면 비교하지 않는다
+			local min = ns.PriceAge() < 6 and select(3, Model.Market(g.id)) or nil
+			local dear = min and g.each and min < g.each
+			put(g.id, name, g.hit and "일부 팔림" or "판매 중", each, dear and "최저가 " .. Model.Money(min) or g.ends and span(g.ends - now) .. " 남음" or "", g.hit and GREEN or WHITE, dear)
+		end
+	end
+	if #list > MOST_LOTS then shop.more:SetText(("그 밖에 %d가지"):format(#list - MOST_LOTS)) else shop.more:SetText(#list == 0 and "올린 물건이 없습니다" or "") end
+	if shop.more:GetText() ~= "" then
+		shop.more:SetPoint("TOPLEFT", 12, y - 2)
+		y = y - 20
+	end
+	shop.head2:SetPoint("TOPLEFT", 12, y - 6)
+	y = y - 28
+	for i = 1, math.min(MOST_SOLD, #b.mail) do
+		local m = b.mail[i]
+		put(m.id, ("%s %d개"):format(m.name, m.n), Model.Money(m.gold), "개당 " .. Model.Money(m.bid / m.n), now - m.at < 60 and "방금" or span(now - m.at) .. " 전", BLUE)
+	end
+	shop.none:SetShown(#b.mail == 0)
+	if #b.mail == 0 then
+		shop.none:SetPoint("TOPLEFT", 12, y)
+		y = y - 20
+	end
+	for i = k + 1, #lots do lots[i]:Hide() end
+	shop:SetHeight(-y + 40)
+end
+
+function ns.ToggleSales()
+	if not shop then return end
+	shop:SetShown(not shop:IsShown())
+	ns.db.shopShown = shop:IsShown()
+	ns.DrawSales()
+end
+
+-- 화면 위쪽에 잠깐 뜨는 알림. 떠 있는 동안 또 팔리면 건수를 보탠다
+function ns.Toast(title, name, id, detail)
+	if not toast then return end
+	toast.count = toast:IsShown() and (toast.count or 1) + 1 or 1
+	toast.title:SetText(toast.count > 1 and ("%s (%d번째)"):format(title, toast.count) or title)
+	toast.name:SetText(name)
+	toast.detail:SetText(detail or "")
+	toast.icon:SetTexture(id and C_Item.GetItemIconByID(id) or 133784) -- 번호를 모르면 동전 그림
+	toast:Show()
+	local turn = {}
+	toast.turn = turn
+	C_Timer.After(7, function() if toast.turn == turn then toast:Hide() end end)
+end
+
+local function buildSales()
+	shop = CreateFrame("Frame", "ForeverHerbSales", UIParent, "BackdropTemplate")
+	shop:SetSize(WIDTH, 200)
+	shop:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
+	shop:SetBackdropColor(0.05, 0.05, 0.06, 0.9)
+	shop:SetBackdropBorderColor(0.45, 0.37, 0.16, 1)
+	movable(shop, "salesAt", 100, 120)
+	local head = text(shop, "GameFontNormal")
+	head:SetPoint("TOPLEFT", 12, -12)
+	head:SetText("내 경매")
+	shop.sub = text(shop, nil, GRAY)
+	shop.sub:SetPoint("TOPRIGHT", -34, -13)
+	local x = CreateFrame("Button", nil, shop, "UIPanelCloseButton")
+	x:SetPoint("TOPRIGHT", 2, 2)
+	x:SetScript("OnClick", function() ns.ToggleSales() end)
+	shop.sum = text(shop)
+	shop.sum:SetPoint("TOPLEFT", 12, -36)
+	shop.sum:SetSpacing(3)
+	shop.head1, shop.head2 = text(shop, nil, GOLD), text(shop, nil, GOLD)
+	shop.head1:SetPoint("TOPLEFT", 12, -92)
+	shop.head2:SetText("최근 판매 (우편으로 받은 금액, 수수료 뺌)")
+	shop.more, shop.none = text(shop, nil, GRAY), text(shop, nil, GRAY)
+	shop.none:SetText("우편함을 열면 판매 기록이 채워집니다")
+	shop.sound = button(shop, "", WIDTH - 24, function() ns.db.quiet = not ns.db.quiet or nil; ns.DrawSales() end)
+	shop.sound:SetPoint("BOTTOMLEFT", 12, 10)
+	local slow = 0
+	shop:SetScript("OnUpdate", function(_, dt)
+		slow = slow + dt
+		if slow >= 10 then slow = 0; ns.DrawSales() end
+	end)
+	shop:SetShown(ns.db.shopShown == true)
+
+	toast = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
+	toast:SetSize(300, 60)
+	toast:SetPoint("TOP", UIParent, "TOP", 0, -150)
+	toast:SetFrameStrata("HIGH")
+	toast:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
+	toast:SetBackdropColor(0.05, 0.05, 0.06, 0.92)
+	toast:SetBackdropBorderColor(1, 0.82, 0.2, 1)
+	toast.icon = toast:CreateTexture(nil, "ARTWORK")
+	toast.icon:SetSize(40, 40)
+	toast.icon:SetPoint("LEFT", 10, 0)
+	toast.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+	toast.title, toast.name, toast.detail = text(toast, "GameFontNormal"), text(toast), text(toast, nil, GRAY)
+	toast.title:SetPoint("TOPLEFT", 60, -8)
+	toast.name:SetPoint("TOPLEFT", 60, -27)
+	toast.name:SetPoint("RIGHT", -10, 0)
+	toast.detail:SetPoint("TOPLEFT", 60, -42)
+	toast:Hide()
+end
+
 function ns.WindowShown() return win and win:IsShown() end
 
 function ns.Toggle()
@@ -411,7 +594,7 @@ function ns.BuildWindow()
 	win.skip:SetPoint("LEFT", win.pause, "RIGHT", 8, 0)
 	win.finish:SetPoint("LEFT", win.skip, "RIGHT", 8, 0)
 
-	win.prices = button(win, "경매장 시세 불러오기", WIDTH - 24, function() ns.LoadPrices() end)
+	win.prices = button(win, "경매장 시세 불러오기", 158, function() ns.LoadPrices() end)
 	win.prices:SetPoint("BOTTOMLEFT", 12, 10)
 	win.prices:SetScript("OnEnter", function(self)
 		local tip = ForeverHerbTooltip
@@ -424,10 +607,14 @@ function ns.BuildWindow()
 		tip:Show()
 	end)
 	win.prices:SetScript("OnLeave", function(self) ns.PotionTip(self) end)
+	win.sales = button(win, "내 경매", WIDTH - 24 - 158 - 8, function() ns.ToggleSales() end)
+	win.sales:SetPoint("LEFT", win.prices, "RIGHT", 8, 0)
 	win.date = text(win, nil, GRAY)
 	win.date:SetPoint("TOPRIGHT", -34, -13)
 	win.date:SetText("시세 " .. ns.PRICE_DATE)
 
+	buildSales()
+	ns.DrawSales()
 	win:SetShown(ns.db.shown == true)
 	ns.db.arrowAt = nil -- 예전 판의 화살표 위치
 	local slow = 0

@@ -606,6 +606,165 @@ local function answer()
 	end
 end
 
+---------------------------------------------------------------------------
+-- 내 경매
+---------------------------------------------------------------------------
+
+--[[ 팔린 것은 세 군데에서 안다. 접속해 있으면 게임이 보내는 판매 신호, 경매장을 열면 내 경매 목록, 우편함을 열면 판매 우편.
+     번 금액은 우편에 적힌 실제 금액으로만 센다. 신호와 목록에는 팔린 값이 없어 겹쳐 셀 수 있기 때문이다.
+     own: 경매 번호마다 { id, name, n, each, ends, state = "on"|"sold"|"over", hit = 일부가 팔렸다는 신호를 받은 횟수, sold = 팔린 것을 안 시각 }
+     mail: 판매 우편마다 { name, id, n, bid, fee, gold = bid - fee, at = 팔린 시각, exp = 우편이 사라지는 시각, inbox = 우편함에 남아 있는지 } ]]
+local DAY, MAIL_LIFE = 86400, 30 * 86400
+
+function ns.Sales()
+	local b = ns.char.sales or { own = {}, mail = {}, fresh = 0 }
+	ns.char.sales = b
+	return b
+end
+
+local function plainName(s) return s and not secret(s) and (s:match("%[(.-)%]") or s) or nil end
+
+local function itemName(id, link)
+	return ns.NAMES[id] or plainName(link) or C_Item.GetItemNameByID(id) or "아이템 " .. id
+end
+
+-- 이름만 아는 물건의 번호. 내가 올린 적 있거나 애드온이 아는 것만 찾는다
+local function idOf(name)
+	for _, o in pairs(ns.Sales().own) do if o.name == name then return o.id end end
+	for id, n in pairs(ns.NAMES) do if n == name then return id end end
+	for _, r in ipairs(ns.RECIPES) do if r.name == name then return r.id end end
+end
+
+local function tell(count, title, name, id, detail)
+	ns.Sales().fresh = (ns.Sales().fresh or 0) + count
+	ns.Print(("|cffffd133%s|r %s%s"):format(title, name, detail and " · " .. detail or ""))
+	ns.Toast(title, name, id, detail)
+	if not ns.db.quiet then PlaySound(SOUNDKIT.LOOT_WINDOW_COIN_SOUND or 120, "Master") end
+	ns.DrawSales()
+end
+
+-- 판매 신호. 여러 개를 묶어 올린 것은 그중 일부만 팔려도 같은 신호가 온다
+local heard = 0
+local function soldNow(auction, name)
+	heard = GetTime()
+	local o = auction and ns.Sales().own[auction]
+	name = o and o.name or plainName(name) or "올린 물건"
+	local detail
+	if o then
+		if o.n > 1 then o.hit = (o.hit or 0) + 1 else o.state, o.sold = "sold", GetServerTime() end
+		if o.each then detail = "개당 " .. Model.Money(o.each) end
+	end
+	tell(1, "팔렸습니다!", name, o and o.id or idOf(name), detail)
+end
+
+local function expired(auction)
+	local o = ns.Sales().own[auction]
+	if not o or o.state ~= "on" then return end
+	o.state = "over"
+	ns.Print(("|cffff9a5c기간이 끝났습니다|r %s %d개. 우편함으로 돌아옵니다."):format(o.name, o.n))
+	ns.DrawSales()
+end
+
+-- 경매장을 열었을 때의 내 경매 목록
+local house
+local function readOwned()
+	local b, now, own, news = ns.Sales(), GetServerTime(), {}, {}
+	for _, a in ipairs(C_AuctionHouse.GetOwnedAuctions()) do
+		local was, id = b.own[a.auctionID], a.itemKey.itemID
+		local o = { id = id, name = itemName(id, a.itemLink), n = a.quantity, each = a.buyoutAmount or a.bidAmount, ends = a.timeLeftSeconds and now + a.timeLeftSeconds or was and was.ends }
+		o.state = a.status == Enum.AuctionStatus.Sold and "sold" or "on"
+		if o.state == "sold" then o.sold = was and was.sold or now end
+		own[a.auctionID] = o
+		if was and was.name ~= o.name and not ns.NAMES[id] and not plainName(a.itemLink) then o.name = was.name end
+		-- 이미 신호로 알린 것은 다시 알리지 않는다
+		local sold = o.state == "sold" and (not was or was.state ~= "sold") and o.n or was and was.state == "on" and o.state == "on" and was.n - o.n or 0
+		if sold > 0 and not (was and was.hit) then news[#news + 1] = { o, sold } end
+	end
+	if not C_AuctionHouse.HasFullOwnedAuctionResults() then
+		-- 목록을 다 받지 못했으면 아는 것을 지우지 않고 보탠다
+		for k, o in pairs(b.own) do own[k] = own[k] or o end
+	end
+	b.own, b.seen = own, now
+	if #news > 0 then
+		local o, n = news[1][1], news[1][2]
+		tell(#news, "그동안 팔렸습니다!", o.name .. " " .. n .. "개", o.id, #news > 1 and ("외 %d건"):format(#news - 1) or o.each and "개당 " .. Model.Money(o.each) or nil)
+	end
+	ns.DrawSales()
+end
+
+-- 경매장이 다른 요청을 처리하는 동안에는 기다렸다 묻는다
+local asking
+local function askOwned(delay)
+	if asking then return end
+	asking = true
+	C_Timer.After(delay, function()
+		asking = nil
+		if not house then return end
+		if not C_AuctionHouse.IsThrottledMessageSystemReady() then return askOwned(1) end
+		C_AuctionHouse.QueryOwnedAuctions({ { sortOrder = Enum.AuctionHouseSortOrder.Name, reverseSort = false } })
+	end)
+end
+
+--[[ 판매 우편. 우편에는 번호가 없어, 지난번에 우편함에 있던 같은 내용의 우편을 먼저 짝짓고 나머지는 사라지는 시각으로 가려
+     같은 우편을 두 번 세지 않는다. 돈이 아직 오지 않은 우편("seller_temp_invoice")은 받을 돈으로만 보여 준다. ]]
+local mailbox
+local function readMail()
+	local b, now, here, wait, news, gold = ns.Sales(), GetServerTime(), {}, 0, 0, 0
+	for i = 1, (GetInboxNumItems()) do
+		local kind, name, _, bid, _, deposit, fee, _, _, _, count = GetInboxInvoiceInfo(i)
+		if kind == "seller_temp_invoice" then
+			wait = wait + bid - fee
+		elseif kind == "seller" and name then
+			local left = select(7, GetInboxHeaderInfo(i))
+			here[#here + 1] = { name = name, n = count and count > 0 and count or 1, bid = bid, fee = fee, deposit = deposit, exp = now + math.floor((left or 30) * DAY) }
+		end
+	end
+	local used = {}
+	local function match(m, test)
+		for _, k in ipairs(b.mail) do
+			if not used[k] and k.name == m.name and k.n == m.n and k.bid == m.bid and k.fee == m.fee and k.deposit == m.deposit and test(k) then
+				used[k], m.known = true, true
+				return
+			end
+		end
+	end
+	for _, m in ipairs(here) do match(m, function(k) return k.inbox end) end
+	for _, m in ipairs(here) do if not m.known then match(m, function(k) return math.abs(k.exp - m.exp) < 120 end) end end
+	for _, k in ipairs(b.mail) do k.inbox = used[k] end
+	for _, m in ipairs(here) do
+		if not m.known then
+			m.id, m.gold, m.inbox = idOf(m.name), m.bid - m.fee, true
+			m.at = math.max(now - MAIL_LIFE, math.min(now, m.exp - MAIL_LIFE))
+			b.mail[#b.mail + 1] = m
+			news, gold = news + 1, gold + m.gold
+			-- 돈이 온 것은 "받을 돈"에서 뺀다. 팔린 것을 알기 전에 온 우편은 다른 판매의 돈이다
+			local paid
+			for k, o in pairs(b.own) do if o.state == "sold" and o.name == m.name and m.at >= (o.sold or 0) - 120 and (not paid or o.n == m.n) then paid = k end end
+			if paid then b.own[paid] = nil end
+		end
+	end
+	for k = #b.mail, 1, -1 do if not b.mail[k].inbox and b.mail[k].at < now - MAIL_LIFE - DAY then table.remove(b.mail, k) end end
+	table.sort(b.mail, function(x, y) return x.at > y.at end)
+	b.wait = wait
+	if news > 0 then
+		ns.Print(("판매 우편 |cffffd133%d건|r, 수수료를 뺀 금액 |cffffd133%s|r. 자세한 것은 /약초 경매"):format(news, Model.Money(gold)))
+	end
+	ns.DrawSales()
+end
+
+-- 오늘, 최근 7일, 아직 우편으로 오지 않은 돈
+function ns.Income()
+	local b, now, today, week, wait = ns.Sales(), GetServerTime(), 0, 0, 0
+	local t = date("*t", now)
+	local dawn = now - t.hour * 3600 - t.min * 60 - t.sec
+	for _, m in ipairs(b.mail) do
+		if m.at >= dawn then today = today + m.gold end
+		if m.at >= now - 7 * DAY then week = week + m.gold end
+	end
+	for _, o in pairs(b.own) do if o.state == "sold" and o.each then wait = wait + o.each * o.n * Model.AH_KEEP end end
+	return today, week, math.max(wait, b.wait or 0)
+end
+
 local on = {}
 f:SetScript("OnEvent", function(_, event, ...) on[event](...) end)
 
@@ -652,6 +811,35 @@ function on.TRADE_SKILL_LIST_UPDATE() if ns.char then ns.ReadRecipes() end end
 function on.UNIT_SPELLCAST_START() casting = true end
 function on.UNIT_SPELLCAST_STOP() casting = false end
 
+function on.AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION(kind, name, auction)
+	if kind == Enum.AuctionHouseNotification.AuctionSold then soldNow(auction, name)
+	elseif kind == Enum.AuctionHouseNotification.AuctionExpired and auction then expired(auction) end
+end
+on.AUCTION_HOUSE_AUCTIONS_EXPIRED = expired
+-- 신호 없이 채팅으로만 알려 줄 때를 위한 것. 둘 다 오면 한 번만 알린다
+-- "%s|1이;가; 판매되었습니다"의 조사는 그대로 오기도 하고 "이"나 "가"(3바이트)로 바뀌어 오기도 한다
+local function soldName(msg)
+	local s = ERR_AUCTION_SOLD_S
+	if not s or secret(msg) then return end
+	for _, particle in ipairs { "\2", "..." } do
+		local p = s:gsub("%%s", "\1"):gsub("|1[^;]*;[^;]*;", "\2"):gsub("%p", "%%%0"):gsub("\1", "(.+)"):gsub("\2", particle == "\2" and "|1[^;]*;[^;]*;" or particle)
+		local name = msg:match("^" .. p .. "$")
+		if name then return name end
+	end
+end
+function on.CHAT_MSG_SYSTEM(msg)
+	local name = soldName(msg)
+	if name then C_Timer.After(0.5, function() if GetTime() - heard > 2 then soldNow(nil, name) end end) end
+end
+function on.AUCTION_HOUSE_SHOW() house = true; askOwned(1) end
+function on.AUCTION_HOUSE_CLOSED() house = nil end
+function on.AUCTION_HOUSE_AUCTION_CREATED() askOwned(2) end
+function on.AUCTION_CANCELED(auction) ns.Sales().own[auction] = nil; askOwned(2); ns.DrawSales() end
+on.OWNED_AUCTIONS_UPDATED = readOwned
+function on.MAIL_SHOW() mailbox = true end
+function on.MAIL_CLOSED() mailbox = nil end
+function on.MAIL_INBOX_UPDATE() if mailbox then readMail() end end
+
 for event in pairs(on) do
 	if event:find("^UNIT_") then f:RegisterUnitEvent(event, "player") else f:RegisterEvent(event) end
 end
@@ -665,7 +853,7 @@ f:SetScript("OnUpdate", function(_, dt)
 	if ns.char then tick(step) end
 end)
 
-local commands = { ["시작"] = "Start", ["멈춤"] = "Pause", ["건너뛰기"] = "Skip", ["없음"] = "Skip", ["끝"] = "Finish", ["시세"] = "LoadPrices", ["지도"] = "TogglePins" }
+local commands = { ["시작"] = "Start", ["멈춤"] = "Pause", ["건너뛰기"] = "Skip", ["없음"] = "Skip", ["끝"] = "Finish", ["시세"] = "LoadPrices", ["지도"] = "TogglePins", ["경매"] = "ToggleSales" }
 SLASH_FOREVERHERB1, SLASH_FOREVERHERB2 = "/약초", "/fherb"
 SlashCmdList.FOREVERHERB = function(text)
 	local name = commands[strtrim(text or "")]
