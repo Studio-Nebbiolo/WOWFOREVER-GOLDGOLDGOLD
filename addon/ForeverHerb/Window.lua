@@ -114,6 +114,8 @@ function ns.PotionTip(owner, r, made)
 	if sale then
 		tip:AddDoubleLine("지금 최저가", "개당 " .. Model.Money(sale[2]), 1, 1, 1, 1, 0.82, 0.2)
 		if sale[1] < sale[2] then tip:AddDoubleLine("평소 시세(7일)로 계산", "개당 " .. Model.Money(sale[1]), 1, 0.6, 0.36, 1, 0.6, 0.36) end
+		local month = select(5, Model.Market(r.id))
+		if month then tip:AddDoubleLine(Model.MonthLabel(), "개당 " .. Model.Money(month), 1, 1, 1, 0.62, 0.62, 0.62) end
 		tip:AddDoubleLine("경매장에 올라온 수", ("%d개"):format(sale[3]), 0.62, 0.62, 0.62, 0.62, 0.62, 0.62)
 	end
 	tip:AddLine(" ")

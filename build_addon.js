@@ -11,7 +11,7 @@ const { route } = require('./route.js');
 const { split } = require('./split.js');
 const H = window.HERB_DATA, O = window.ORE_DATA;
 const AUTO = process.argv[2] === 'auto', OUT = AUTO ? process.argv[3] : path.join(__dirname, 'addon', 'ForeverHerb');
-const FORMAT = 1; // Prices.lua의 짜임이 바뀌면 올린다. 예약 작업은 애드온과 숫자가 다르면 덮어쓰지 않는다
+const FORMAT = 2; // Prices.lua의 짜임이 바뀌면 올린다. 예약 작업은 애드온과 숫자가 다르면 덮어쓰지 않는다
 const PRICES = 'https://loodatools.com/wow-ah/data/forever-kr.json';
 
 // model.js와 같은 가정: 함께 나오는 재료와 희귀 재료의 채집 1회당 기대 수량
@@ -105,46 +105,57 @@ async function recipes(factions, names) {
     + `\n-- 재료 사는 값: { 값, 살 수 있는 개수 }. 개수가 없으면 상인이 판다\nns.BUY = {\n${shop}}\n`;
 }
 
-/* 모든 아이템의 7일 가격 범위(1시간마다 읽은 최저가 중 가장 싼 값과 비싼 값)와 지금 값(최저가, 중간값).
+/* 모든 아이템의 7일 가격 범위(1시간마다 읽은 최저가 중 가장 싼 값과 비싼 값), 최근 30일 최저가, 지금 값(최저가, 중간값).
+   기록이 30일이 안 되면 남아 있는 가장 오래된 때부터 본다(PRICE_SINCE).
    기록은 사이트(week.js)처럼 최근 하루는 1시간, 그 전은 4시간 간격으로 받고, 받은 것은 임시 폴더에 남겨 다시 받지 않는다. */
 async function market(now) {
-  const REPO = 'looda0608-art/looda0608-art.github.io', FILE = 'wow-ah/data/forever-kr.json', HOUR = 36e5, WEEK = 7 * 24 * HOUR;
-  const block = (t) => Math.floor(t / (4 * HOUR)), dir = path.join(os.tmpdir(), 'herbcalc-week'), list = [];
+  const REPO = 'looda0608-art/looda0608-art.github.io', FILE = 'wow-ah/data/forever-kr.json', HOUR = 36e5, WEEK = 7 * 24 * HOUR, MONTH = 30 * 24 * HOUR;
+  const block = (t) => Math.floor(t / (4 * HOUR)), dir = path.join(os.tmpdir(), 'herbcalc-week');
   fs.mkdirSync(dir, { recursive: true });
-  for (const f of fs.readdirSync(dir)) if (/^[0-9a-f]{40}\.json$/.test(f) && fs.statSync(path.join(dir, f)).mtimeMs < Date.now() - 9 * 24 * HOUR) fs.unlinkSync(path.join(dir, f));
+  for (const f of fs.readdirSync(dir)) if (/^[0-9a-f]{40}\.json$/.test(f) && fs.statSync(path.join(dir, f)).mtimeMs < Date.now() - 32 * 24 * HOUR) fs.unlinkSync(path.join(dir, f));
   const get = async (url) => { const r = await fetch(url, { signal: AbortSignal.timeout(30e3) }); if (!r.ok) throw new Error(`${r.status} ${url}`); return r.json(); };
-  for (let page = 1; page <= 4; page++) {
-    const l = await get(`https://api.github.com/repos/${REPO}/commits?path=${FILE}&since=${new Date(Date.now() - WEEK).toISOString()}&per_page=100&page=${page}`);
-    list.push(...l.map((c) => ({ sha: c.sha, at: Date.parse(c.commit.committer.date) })));
+  // 갱신 목록은 남겨 두고 새로 생긴 것만 묻는다. GitHub는 한 곳에서 1시간에 60번만 답한다
+  const index = path.join(dir, 'commits.json'), start = Date.now() - MONTH;
+  let known = null;
+  try { known = JSON.parse(fs.readFileSync(index, 'utf8')); } catch { /* 처음 */ }
+  const all = new Map((known?.list || []).map((c) => [c.sha, c])), since = known ? Math.max(start, ...known.list.map((c) => c.at - 3 * HOUR)) : start;
+  for (let page = 1; page <= 10; page++) {
+    const l = await get(`https://api.github.com/repos/${REPO}/commits?path=${FILE}&since=${new Date(since).toISOString()}&per_page=100&page=${page}`);
+    for (const c of l) all.set(c.sha, { sha: c.sha, at: Date.parse(c.commit.committer.date) });
     if (l.length < 100) break;
   }
-  list.sort((a, b) => b.at - a.at);
+  const list = [...all.values()].filter((c) => c.at >= start).sort((a, b) => b.at - a.at);
+  fs.writeFileSync(index, JSON.stringify({ list }));
   const day = list[0].at - 25 * HOUR, first = new Map();
   for (const c of list) if (c.at < day) first.set(block(c.at), c);
   const saved = (c) => fs.existsSync(path.join(dir, `${c.sha}.json`)); // 전에 1시간 간격으로 받아 둔 것은 하루가 지나도 계속 쓴다
-  const need = list.filter((c) => c.at >= day || first.get(block(c.at)) === c || saved(c)), snaps = [now];
+  const need = list.filter((c) => c.at >= day || first.get(block(c.at)) === c || saved(c)), snaps = [{ at: Date.now(), d: now }];
   let next = 0, failed = 0;
   await Promise.all(Array.from({ length: 6 }, async () => {
     while (next < need.length) {
-      const { sha } = need[next++], file = path.join(dir, `${sha}.json`);
+      const { sha, at } = need[next++], file = path.join(dir, `${sha}.json`);
       try {
         if (!fs.existsSync(file)) {
           const d = await get(`https://cdn.jsdelivr.net/gh/${REPO}@${sha}/${FILE}`).catch(() => get(`https://raw.githubusercontent.com/${REPO}/${sha}/${FILE}`));
           fs.writeFileSync(file, JSON.stringify(Object.fromEntries(['alliance', 'horde'].map((s) => [s, Object.fromEntries(Object.entries(d.factions[s]).map(([id, x]) => [id, [x[0]]]))]))));
         }
-        snaps.push(JSON.parse(fs.readFileSync(file, 'utf8')));
+        snaps.push({ at, d: JSON.parse(fs.readFileSync(file, 'utf8')) });
       } catch { failed++; }
     }
   }));
   const days = (list[0].at - list.at(-1).at) / 24 / HOUR;
   if (failed > need.length * 0.15 || days < 6) throw new Error(`7일 기록을 다 받지 못했습니다(실패 ${failed}/${need.length}, ${days.toFixed(1)}일치)`);
-  let s = '\n-- 모든 아이템: 한 줄에 "아이템 7일최저 7일최고 지금최저 지금중간". 지금 매물이 없으면 뒤의 둘이 없다\nns.MARKET = {\n';
+  const from = Math.min(...snaps.map((x) => x.at)), week = Date.now() - WEEK;
+  let s = `\n-- 30일 최저가를 구한 기록의 첫날. 30일이 다 찼으면 없다\n${from - start > 24 * HOUR ? '' : '-- '}ns.PRICE_SINCE = ${q(new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric' }).format(from))}`
+    + '\n-- 모든 아이템: 한 줄에 "아이템 7일최저 7일최고 30일최저 지금최저 지금중간". 지금 매물이 없으면 뒤의 둘이 없고, 7일 안에 매물이 없었으면 앞의 둘이 0이다\nns.MARKET = {\n';
   for (const [side, name] of [['alliance', 'Alliance'], ['horde', 'Horde']]) {
     const by = new Map();
-    for (const x of snaps) for (const [id, [v]] of Object.entries(x[side])) {
+    for (const { at, d } of snaps) for (const [id, [v]] of Object.entries(d[side])) {
       if (!(v > 0)) continue;
+      if (!by.has(id)) by.set(id, [0, 0, v]);
       const e = by.get(id);
-      if (e) { e[0] = Math.min(e[0], v); e[1] = Math.max(e[1], v); } else by.set(id, [v, v]);
+      e[2] = Math.min(e[2], v);
+      if (at >= week) { e[0] = Math.min(e[0] || v, v); e[1] = Math.max(e[1], v); }
     }
     if (by.size < 1000) throw new Error(`${name} 시세가 ${by.size}가지뿐이라 쓰지 않습니다`);
     s += `\t${name} = [[\n\n${[...by].map(([id, e]) => { const [min, mid] = now[side][id] || []; return [id, ...e, ...(min > 0 ? [min, Math.max(min, Math.round(mid || min))] : [])].join(' '); }).join('\n')}\n]],\n`;

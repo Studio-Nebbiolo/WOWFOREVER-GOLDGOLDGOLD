@@ -73,11 +73,14 @@
   const item = (id, text) => el('span', { className: 'it' }, icon(id), text);
   // 표의 제작품 칸: 이름(Wowhead 한국어 페이지로 연결)과 효과
   const REAGENTS = new Set(Object.values(window.MADE).flatMap((rows) => rows.flatMap((r) => r[2].map((x) => x[0])))); // 다른 제작에 쓰이는 것
-  // 1개당 값. 지금 최저가를 크게, 7일 최저가와 중간값을 옆에 적는다. 계산에 쓰는 판매가 기준과 상관없이 늘 같은 값이다.
+  // 기록이 한 달이 안 되면 언제부터의 최저가인지 함께 적는다
+  const monthSince = () => { const t = week.state.since, d = t && kst(t); return d ? `${d.getUTCMonth() + 1}. ${d.getUTCDate()}.` : ''; };
+  const monthName = () => `한 달 최저${monthSince() ? `(${monthSince()}부터)` : ''}`;
+  // 1개당 값. 지금 최저가를 크게, 7일과 한 달 최저가와 중간값을 옆에 적는다. 계산에 쓰는 판매가 기준과 상관없이 늘 같은 값이다.
   const unitPrice = (id, mode) => {
     const p = state.prices[id], w = weekOf(id), tag = (k, v) => el('span', { className: 'dim' }, `${k} `, el('b', { textContent: money(v) }));
     return el('div', { className: 'px' }, el('span', {}, '1개당 지금 ', p?.quantity && p.minBuyout ? el('span', { className: 'gold', textContent: money(p.minBuyout) }) : '매물 없음'),
-      p?.low7 ? tag('7일 최저', p.low7) : null, p?.median7d ? tag('평소', p.median7d) : null, w ? spark(w) : null, w?.demand ? demand(id, w, mode) : null);
+      p?.low7 ? tag('7일 최저', p.low7) : null, p?.low30 ? tag(mode === 'tip' ? monthName() : '한 달 최저', p.low30) : null, p?.median7d ? tag('평소', p.median7d) : null, w ? spark(w) : null, w?.demand ? demand(id, w, mode) : null);
   };
   // 지난 24시간에 빠진 매물로 어림한 판매량과 수요
   const DEMAND = { 많음: 'hi', 보통: 'mid', 적음: 'lo' };
@@ -134,6 +137,7 @@
   }
   const dayGrid = (days) => el('div', { className: 'wk-days' }, ...[...days].slice(-7).map(([k, { v }]) => el('span', {}, el('small', { textContent: k }), el('b', { textContent: v == null ? '-' : money(v) }))));
   // 툴팁 안의 7일 시세: 흐름, 날마다의 최저가, 매물 변화
+  const when = (t) => { const d = kst(t); return `${d.getUTCMonth() + 1}/${d.getUTCDate()} ${d.getUTCHours()}시`; };
   function weekBox(id) {
     const w = weekOf(id);
     if (!w) return null;
@@ -144,6 +148,7 @@
     return el('div', { className: 'wk' }, el('div', { className: 'src-h', textContent: '최근 7일 최저가' }), chart,
       dayGrid(days),
       el('div', { className: 'dim' }, `가장 쌌던 때 ${money(w.low)} (${at.getUTCMonth() + 1}/${at.getUTCDate()} ${at.getUTCHours()}시), 가장 비쌌던 때 ${money(w.high)}`),
+      p?.low30At ? el('div', { className: 'dim' }, `${monthName()} ${money(p.low30)} (${when(p.low30At)})`) : null,
       w.demand ? el('div', { className: 'dim' }, `매물은 하루 전 ${w.was.toLocaleString()}개, 지금 ${(p?.quantity ?? 0).toLocaleString()}개`) : null);
   }
   // 큰 툴팁의 7일 그래프. 왼쪽에 값, 아래에 날짜를 적고 가장 쌌던 때와 비쌌던 때를 짚어 준다.
@@ -217,6 +222,8 @@
     if (state.region !== 'kr' || !week.state.version) return;
     for (const id in prices) {
       const w = weekOf(id, side), p = prices[id];
+      const m = week.low(side, id), live = p.quantity && p.minBuyout || Infinity;
+      if (m) { p.low30 = Math.min(m.low, live); p.low30At = m.low < live ? m.at : null; }
       if (w) { p.low7 = Math.min(w.low, p.quantity && p.minBuyout || Infinity); p.median7d = w.mid; }
     }
   }
@@ -234,7 +241,7 @@
     for (const e of [$('basis').querySelector('[value=low7]'), document.querySelector('[data-plan=low]')]) e.disabled = !kr;
     const again = (text) => el('button', { type: 'button', textContent: text, onclick() { week.load(); } });
     box.replaceChildren(...(!kr || phase === 'ready' ? [] : phase === 'error' ? [`${week.state.limited ? '요청이 많아 7일 시세가 잠시 막혔습니다. 한 시간 안에 풀립니다.' : '7일 시세를 받지 못했습니다.'} ${week.state.version ? '지난번에 받은 기록으로 보여줍니다.' : '7일 중간값은 예전 스캔 값입니다.'} `, again('다시 시도')]
-      : phase === 'idle' && thrifty ? ['데이터 절약 모드라 7일 시세(약 12MB)를 받지 않았습니다. ', again('받기')] : [`7일 시세를 받는 중${total ? ` (${done}/${total})` : ''}. 다 받으면 금액이 한 번 바뀝니다.`]));
+      : phase === 'idle' && thrifty ? ['데이터 절약 모드라 지난 시세(약 15~30MB)를 받지 않았습니다. ', again('받기')] : [`7일 시세를 받는 중${total ? ` (${done}/${total})` : ''}. 다 받으면 금액이 한 번 바뀝니다.`]));
   }
   const thrifty = !!navigator.connection?.saveData;
 
@@ -932,7 +939,7 @@
   };
 
   // money.js(채광, 던전, 제작 탭)가 함께 쓰는 것들
-  window.App = { house, market, regionName, $, API, M, COLORS, el, pic, thumb, put, icon, item, items, label, num, money, price, spike, saleNow, options, get, fetchPrices, reprice, state, store, mine, priceInput, showWay, copyWay, alchPlans, plansOf, hourPlan, drawHour, planRow, vendor, clock, kor, attachWeek, weekBasis, weekOf, spark, big, DEMAND, HERBS, MATS, byId, skillOf, slugOf, HYJAL, zonesOf: (h) => [...(HERB_ZONES[h] || [])].sort((a, b) => b[1] - a[1]),
+  window.App = { house, market, regionName, $, API, M, COLORS, el, pic, thumb, put, icon, item, items, label, num, money, price, spike, saleNow, options, get, fetchPrices, reprice, state, store, mine, priceInput, showWay, copyWay, alchPlans, plansOf, hourPlan, drawHour, planRow, vendor, clock, kor, attachWeek, weekBasis, weekOf, monthSince, spark, big, DEMAND, HERBS, MATS, byId, skillOf, slugOf, HYJAL, zonesOf: (h) => [...(HERB_ZONES[h] || [])].sort((a, b) => b[1] - a[1]),
     pickHerb(zone, herb) { pickZone(zone); state.manual = new Set([herb]); drawZone(); } };
 
   function pickFaction(f) {
@@ -1045,7 +1052,7 @@
       const q = state.prices[id], days = daysOf(w), W = Math.min(document.documentElement.clientWidth - 16, 760) - 34;
       const stat = (k, v, cls) => el('div', {}, el('dt', { textContent: k }), el('dd', { className: cls || '', textContent: v }));
       tip.replaceChildren(el('div', { className: 'big-h' }, pic(52), el('div', {}, ...head)),
-        el('dl', {}, stat('지금 최저가', q?.quantity && q.minBuyout ? money(q.minBuyout) : '매물 없음', 'gold'), stat('7일 최저', money(q?.low7 ?? w.low)), stat('평소(중간값)', money(w.mid)), stat('7일 최고', money(w.high)),
+        el('dl', {}, stat('지금 최저가', q?.quantity && q.minBuyout ? money(q.minBuyout) : '매물 없음', 'gold'), stat('7일 최저', money(q?.low7 ?? w.low)), q?.low30 ? stat(monthName(), money(q.low30)) : null, stat('평소(중간값)', money(w.mid)), stat('7일 최고', money(w.high)),
           stat('지금 매물', `${(q?.quantity ?? 0).toLocaleString()}개`), w.demand ? stat('24시간 판매(추정)', `약 ${w.sold.toLocaleString()}개`) : null, w.demand ? stat('수요', w.demand, DEMAND[w.demand]) : null),
         el('p', { textContent: verdict(id, w) }),
         el('div', { className: 'src-h', textContent: '최근 7일 최저가' }), weekChart(w, days, W), dayGrid(days),

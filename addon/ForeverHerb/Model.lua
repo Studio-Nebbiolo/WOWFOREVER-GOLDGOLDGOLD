@@ -430,15 +430,20 @@ function Model.Nearest(zone, at, reach, i)
 	return best, d
 end
 
--- 경매장에 올라온 적 있는 아이템의 1개 값(동): 7일 최저, 7일 최고, 지금 최저, 지금 중간. 지금 매물이 없으면 뒤의 둘은 nil
+-- 경매장에 올라온 적 있는 아이템의 1개 값(동): 7일 최저, 7일 최고, 지금 최저, 지금 중간, 30일 최저.
+-- 지금 매물이 없으면 지금 값이, 7일 안에 매물이 없었으면 7일 값이 nil
 function Model.Market(id)
 	local list = ns.MARKET[ns.faction or "Alliance"] or ns.MARKET.Alliance
 	local _, at = list:find("\n" .. id .. " ", 1, true)
 	if at then
-		local low, high, min, mid = list:match("^(%d+) (%d+) ?(%d*) ?(%d*)", at + 1)
-		return tonumber(low), tonumber(high), tonumber(min), tonumber(mid)
+		local low, high, month, min, mid = list:match("^(%d+) (%d+) (%d+) ?(%d*) ?(%d*)", at + 1)
+		if low == "0" then low, high = nil, nil end
+		return tonumber(low), tonumber(high), tonumber(min), tonumber(mid), tonumber(month)
 	end
 end
+
+-- 30일 최저가의 이름. 기록이 30일이 안 되면 언제부터인지 함께 적는다
+function Model.MonthLabel() return "한 달 최저가" .. (ns.PRICE_SINCE and (" (%s부터)"):format(ns.PRICE_SINCE) or "") end
 
 -- 금액은 게임의 동전 그림으로 적는다. 크기 0은 글자 높이에 맞춘다는 뜻이다
 local function coin(name) return "%d|TInterface\\MoneyFrame\\UI-" .. name .. "Icon:0:0:2:0|t" end
