@@ -214,7 +214,7 @@
   const week = window.WeekHistory(Object.keys(window.HERB_ICONS), () => {
     drawWeek();
     if (week.state.version === weekSeen || state.region !== 'kr' || !state.asOf) return;
-    weekSeen = week.state.version; attachWeek(state.prices, state.faction); update();
+    weekSeen = week.state.version; attachWeek(state.prices, state.faction); update(true);
   });
   let weekSeen = 0;
   const weekOf = (id, side = state.faction) => (state.region === 'kr' ? week.stat(side, id) : undefined);
@@ -349,7 +349,7 @@
   }
 
   async function load(force) {
-    const f = house(), id = ++state.loadId;
+    const f = house(), id = ++state.loadId; state.ready = false; // 받는 동안 남아 있는 것은 다른 경매장의 시세일 수 있다
     const hit = state.cache[f];
     if (!force && hit && Date.now() - hit.at < 15 * 60e3) return apply(hit);
     status('시세를 불러오는 중');
@@ -358,7 +358,7 @@
     ]);
     if (id !== state.loadId) return; // 그사이 진영이나 국가를 바꿨다
     if (table.status === 'rejected') {
-      if (!await apply(hit || { prices: {}, recipes: [], asOf: null })) return;
+      apply(hit || { prices: {}, recipes: [], asOf: null });
       const why = table.reason instanceof TypeError ? '인터넷 연결을 확인하세요' : table.reason.message;
       return status(`시세를 불러오지 못했습니다. ${why}.`, true);
     }
@@ -366,56 +366,66 @@
     const ok = craft.status === 'fulfilled';
     const entry = { at: Date.now(), prices, asOf, fresh, missed, recipes: ok ? craft.value.recipes : [], page: ok && craft.value.attribution?.url };
     if (ok) state.cache[f] = entry;
-    if (await apply(entry) && !ok) status('약초 시세는 받았지만 연금술 시세를 불러오지 못했습니다. 새로고침하세요.', true);
+    apply(entry);
+    if (!ok) status('약초 시세는 받았지만 연금술 시세를 불러오지 못했습니다. 새로고침하세요.', true);
   }
 
-  // 동선은 한 번 짜면 모델이 기억한다. 처음에는 오래 걸리므로 조금씩 나눠 미리 짜서 화면이 멈추지 않게 한다.
-  const warmed = new Set();
-  async function warm(isCurrent) {
-    const f = house();
-    if (warmed.has(f)) return;
-    let last = performance.now();
-    for (let i = 0; i < ZONES.length && isCurrent(); i++) {
-      const z = ZONES[i], r = M.best(z, eligible(z), HERBS, price, options());
-      if (r) forPotion(z, r);
-      if (performance.now() - last < 40) continue;
-      status(`채집 동선을 계산하는 중 (${i + 1}/${ZONES.length})`);
-      await new Promise((r) => { setTimeout(r); });
-      last = performance.now();
-    }
-    if (isCurrent()) warmed.add(f);
-  }
-
-  // 화면까지 다 그렸으면 true, 그사이 다른 시세를 부르기 시작했으면 false
-  async function apply(e) {
-    const id = state.loadId, isCurrent = () => id === state.loadId;
+  const ago = (t) => { const h = (Date.now() - t) / 36e5; return h < 1 ? `${Math.max(1, Math.round(h * 60))}분 전` : h < 48 ? `${Math.round(h)}시간 전` : `${Math.round(h / 24)}일 전`; };
+  function apply(e) {
     attachWeek(e.prices, state.faction);
-    Object.assign(state, { prices: e.prices, asOf: e.asOf, fresh: !!e.fresh, manual: null });
+    Object.assign(state, { prices: e.prices, asOf: e.asOf, fresh: !!e.fresh, manual: null, ready: true });
     state.recipes = reprice(e.recipes);
-    await warm(isCurrent);
-    if (!isCurrent()) return false;
     if (e.page && /^https:\/\/ahledger\.com\//.test(e.page)) $('ahl').href = e.page;
     if (e.asOf && Object.keys(e.prices).length) {
-      const h = (Date.now() - new Date(e.asOf)) / 36e5;
-      const age = h < 1 ? `${Math.max(1, Math.round(h * 60))}분 전` : h < 48 ? `${Math.round(h)}시간 전` : `${Math.round(h / 24)}일 전`;
+      const h = (Date.now() - e.asOf) / 36e5, age = ago(e.asOf);
       status((e.missed ? '최신 시세를 받지 못해 예전 시세를 씁니다. ' : '') + `경매장 ${e.fresh ? '시세' : '스캔'}: ${age}` + (h > 48 ? '. 지금 가격과 다를 수 있습니다' : ''), h > 48 || e.missed);
     } else status('이 경매장의 시세가 없습니다', true);
-    update(); drawWeek();
+    update(true); drawWeek();
     if (state.region === 'kr' && !thrifty) week.load();
-    return true;
   }
 
-  function update() {
-    const opt = options(), level = num('level', 1, 60, 60);
-    $('summon').disabled = opt.mount <= 1;
-    state.ranking = ZONES
-      .filter((z) => parseInt(z.level || '1', 10) <= level)
-      .map((z) => ({ z, r: M.best(z, eligible(z), HERBS, price, opt) }))
-      .filter((x) => x.r && x.r.gold > 0)
-      .sort((a, b) => b.r.gold - a.r.gold);
-    if (!state.ranking.some((x) => x.z.slug === state.zone)) { state.zone = state.ranking[0]?.z.slug || null; state.manual = null; }
-    rankMix(); drawRank(); drawZone(); drawSolo(); drawAlchemy(); drawHyjal();
+  // 시세나 설정이 바뀌었을 때. 열려 있는 탭은 money.js가 다시 그린다. calm은 사람이 바꾼 것이 아니어서 천천히 다시 그려도 된다는 뜻이다
+  function update(calm) {
+    herbOld = true; herbCalm = !!calm;
+    $('summon').disabled = +$('mount').value <= 1;
+    drawAlchemy(); drawHyjal();
     window.App.onUpdate?.();
+  }
+
+  /* 동선을 짜고 지역 순위를 매기는 일은 몇 초가 걸리므로 약초채집 탭이 열려 있을 때만 한다. 그 밖에는 herbOld로 낡았다고만 적어 두고, 탭을 열 때 계산한다.
+     조금씩 나눠 계산해 화면이 멈추지 않게 하고, 동선을 다 짠 뒤에 사람이 값을 바꾼 것은 한 번에 끝내 누른 자리가 흔들리지 않게 한다.
+     동선은 시세와 상관없으므로 브라우저에 남겨 다음에 또 쓴다. 지점 자료나 짜는 방법이 바뀌면(파일 주소의 v값) 버린다. */
+  const ROUTES_V = [...document.scripts].map((s) => s.src.match(/\/(?:data|split|ore|route|model)\.js\?v=(\w+)/)?.[1]).filter(Boolean).join(), oldRoutes = store.get('routes', null);
+  if (oldRoutes?.v === ROUTES_V) M.memo.load(oldRoutes.r);
+  const keepRoutes = () => store.set('routes', { v: ROUTES_V, r: M.memo.save() });
+  const pause = () => new Promise((r) => { setTimeout(r); });
+  const warmed = new Set();
+  let herbOld = true, herbCalm = true, herbRun = 0, herbOf = null; // herbOf: 지금 보이는 순위의 경매장
+  async function drawHerb() {
+    if (!herbOld || !state.ready) return;
+    const run = ++herbRun, quick = !herbCalm, left = () => run !== herbRun || $('p-herb').hidden, opt = options(), level = num('level', 1, 60, 60), list = [];
+    const zones = state.asOf ? ZONES.filter((z) => parseInt(z.level || '1', 10) <= level) : [], key = [house(), level, num('skill', 1, 400, 300)].join();
+    let last = performance.now();
+    for (const [i, z] of zones.entries()) {
+      const r = M.best(z, eligible(z), HERBS, price, opt);
+      if (r && r.gold > 0) list.push(withPotion({ z, r }));
+      if ((quick && warmed.has(key)) || performance.now() - last < 40) continue;
+      if (herbOf !== house()) $('rank').replaceChildren(el('li', { className: 'note', textContent: `채집 동선을 계산하는 중 (${i + 1}/${zones.length})` }));
+      await pause(); if (left()) return;
+      last = performance.now();
+    }
+    warmed.add(key); herbOld = false; herbOf = house();
+    state.ranking = list.sort((a, b) => b.r.gold - a.r.gold);
+    if (!list.some((x) => x.z.slug === state.zone)) { state.zone = list[0]?.z.slug || null; state.manual = null; }
+    order(); drawRank(); drawZone();
+    await pause(); if (left()) return;
+    drawSolo(); keepRoutes();
+  }
+  // 동선을 계산할 때마다 가장 좋은 곳을 적어 둔다. '한눈에 비교'는 새로 계산하지 않고 이것을 보여준다. at은 계산에 쓴 시세의 시각
+  const lastBest = () => store.get('best', {})[house()] || {};
+  function saveBest(kind, list, gold) {
+    const x = list.reduce((a, b) => (a && gold(a) >= gold(b) ? a : b), null);
+    if (state.ready && state.asOf) store.set('best', { ...store.get('best', {}), [house()]: { ...lastBest(), [kind]: x && { zone: x.z.name, gold: Math.round(gold(x)), at: state.asOf } } });
   }
 
   const setupTime = () => num('craft-setup', 0, 60, 5) / 60; // 제작품마다 재료를 사고 올리는 시간(시간 단위)
@@ -539,24 +549,28 @@
     const p = M.best(z, eligible(z), HERBS, price, options(), worth, r.herbs);
     return { p, sure: p.score > worth(r) * 1.06 }; // 어림은 정답보다 많아야 5~6% 낮다. 차이가 그보다 크면 다시 확인하지 않아도 된다
   }
-  function rankMix() {
-    for (const x of state.ranking) {
-      const { p, sure } = forPotion(x.z, x.r), same = p.herbs.size === x.r.herbs.size && [...p.herbs].every((h) => x.r.herbs.has(h));
-      x.p = same ? x.r : p; x.mix = potionIncome(x.p);
-      if (same || sure) continue;
-      const herb = potionIncome(x.r);
-      if (herb.total >= x.mix.total) { x.p = x.r; x.mix = herb; }
-    }
-    order();
+  // 지역마다 물약까지 만들 때의 약초 조합(p)과 수익(mix)을 붙인다
+  function withPotion(x) {
+    const { p, sure } = forPotion(x.z, x.r), same = p.herbs.size === x.r.herbs.size && [...p.herbs].every((h) => x.r.herbs.has(h));
+    x.p = same ? x.r : p; x.mix = potionIncome(x.p);
+    if (same || sure) return x;
+    const herb = potionIncome(x.r);
+    if (herb.total >= x.mix.total) { x.p = x.r; x.mix = herb; }
+    return x;
   }
   function order() {
+    if (!herbOld) { saveBest('herb', state.ranking, (x) => x.r.gold); saveBest('potion', state.ranking, (x) => x.mix.total); }
     state.ranking.sort(byPotion() ? (a, b) => b.mix.total - a.mix.total : (a, b) => b.r.gold - a.r.gold);
     map.places(state.ranking.map(({ z, r, mix }) => ({ z, label: `${z.name} 시간당 약초 ${money(r.gold)}, 물약 ${money(mix.total)}` })));
   }
-  const remix = () => { rankMix(); drawRank(); drawZone(); drawSolo(); };
+  const remix = () => {
+    if (herbOld) { drawHerb(); return; }
+    state.ranking.forEach(withPotion); order(); drawRank(); drawZone(); drawSolo();
+  };
 
   function drawRank() {
     for (const b of document.querySelectorAll('[data-sort]')) b.setAttribute('aria-pressed', b.dataset.sort === state.sort);
+    if (herbOf !== house()) return; // 이 경매장의 순위가 아직 없다. 계산이 끝나면 drawHerb가 그린다
     $('rank').replaceChildren(...state.ranking.map(({ z, r, p, mix }, i) => {
       const herbs = (x) => items(x.rows.map((y) => [HERBS[y.slug].id, HERBS[y.slug].name]));
       const what = !byPotion() ? herbs(r)
@@ -573,6 +587,7 @@
   }
 
   function drawZone() {
+    if (herbOf !== house()) return;
     const hit = state.ranking.find((x) => x.z.slug === state.zone);
     const tb = $('herbs').tBodies[0];
     if (!hit) {
@@ -949,7 +964,13 @@
 
   // money.js(채광, 던전, 제작 탭)가 함께 쓰는 것들
   window.App = { house, market, regionName, $, API, M, COLORS, el, pic, thumb, put, icon, item, items, label, num, money, price, spike, saleNow, options, get, fetchPrices, reprice, state, store, mine, priceInput, showWay, copyWay, alchPlans, plansOf, hourPlan, drawHour, planRow, vendor, clock, kor, margin, howTo, madeName, plain, seeking, seek, doing, sayFound, drawAlchemy, FIRST, attachWeek, weekBasis, weekOf, monthSince, spark, big, DEMAND, HERBS, MATS, byId, skillOf, slugOf, HYJAL, zonesOf: (h) => [...(HERB_ZONES[h] || [])].sort((a, b) => b[1] - a[1]),
-    pickHerb(zone, herb) { pickZone(zone); state.manual = new Set([herb]); drawZone(); } };
+    drawHerb, lastBest, saveBest, keepRoutes, ago, pause,
+    // 다른 탭에서 지역과 약초를 정해 들어온다. 약초채집 탭을 연 다음에 부른다
+    async pickHerb(zone, herb) {
+      state.zone = zone; store.set('zone', zone); state.manual = new Set([herb]);
+      if (herbOld) await drawHerb(); else { drawRank(); drawZone(); }
+      map.focus();
+    } };
 
   function pickFaction(f) {
     state.faction = f;

@@ -62,7 +62,7 @@
     herbs: { ...ORE.herbs, thorium: { ...ORE.herbs.thorium, extra: ORE.herbs.thorium.extra.filter(([id]) => id !== CRYSTAL) } },
     zones: ORE.zones.map((z) => (z.herbs.thorium ? { ...z, herbs: { ...z.herbs, thorium: { ...z.herbs.thorium, up: z.herbs.thorium.up / 2 } } } : z)),
   };
-  const ore = { ranking: [], zone: store.get('ore-zone', null), run: 0, map: null };
+  const ore = { ranking: [], zone: store.get('ore-zone', null), run: 0, map: null, old: true }; // old면 탭을 열 때 다시 계산한다
   const oreSet = () => (num('ore-skill', 1, 400, 300) < RICH ? poor : ORE);
   const oreOptions = () => { const o = options(); return { ...o, gather: o.gather + 8, rare: false }; };
   async function rankOre() {
@@ -72,9 +72,9 @@
       if (parseInt(z.level || '1', 10) > level) continue;
       const r = M.best(z, Object.keys(z.herbs).filter((h) => herbs[h].skill <= skill), herbs, price, opt);
       if (r && r.gold > 0) list.push({ z, r });
-      if (performance.now() - last > 40) { await new Promise((f) => { setTimeout(f); }); if (run !== ore.run) return; last = performance.now(); }
+      if (performance.now() - last > 40) { await pause(); if (run !== ore.run || tab !== 'ore') return; last = performance.now(); }
     }
-    ore.ranking = list.sort((a, b) => b.r.gold - a.r.gold);
+    ore.old = false; ore.ranking = list.sort((a, b) => b.r.gold - a.r.gold); saveBest('ore', list, (x) => x.r.gold); keepRoutes();
     if (!list.some((x) => x.z.slug === ore.zone)) ore.zone = list[0]?.z.slug || null;
     draw();
   }
@@ -93,7 +93,7 @@
     }));
     ore.map.places(ore.ranking.map(({ z, r }) => ({ z, label: `${z.name} 시간당 ${money(r.gold)}` })));
     if (!hit) {
-      $('ore-h').textContent = state.asOf ? '표시할 지역이 없습니다' : '시세를 기다리는 중'; $('ore-gold').textContent = ''; ore.map.clear(); showWay(null, [], herbs, 'ore-');
+      $('ore-h').textContent = !state.asOf ? '시세를 기다리는 중' : ore.old ? '채광 동선을 계산하는 중' : '표시할 지역이 없습니다'; $('ore-gold').textContent = ''; ore.map.clear(); showWay(null, [], herbs, 'ore-');
       for (const id of ['ore-facts', 'ore-credit', 'ore-extra']) $(id).replaceChildren(); fill('ores', []); return;
     }
     const { z, r } = hit, slugs = Object.keys(ORE.herbs), color = (h) => COLORS[slugs.indexOf(h)];
@@ -366,12 +366,14 @@
     return sale == null || Number.isNaN(cost) ? null : sale * KEEP - cost;
   };
   function drawAll() {
-    const best = (key) => state.ranking.reduce((a, b) => (a && key(a) >= key(b) ? a : b), null);
-    const herb = best((x) => x.r.gold), potion = best((x) => x.mix?.total || 0), top = ore.ranking[0];
-    const rows = [];
-    if (herb) rows.push({ ic: 'trade_herbalism', art: 'hero-herb', name: '약초 캐서 그대로 팔기', sub: herb.z.name, g: herb.r.gold / G, need: '약초채집', why: `${regionName()} 시세, 동선 계산`, tab: 'herb' });
-    if (potion) rows.push({ ic: 'trade_alchemy', art: 'hero-herb', name: '약초 캐서 물약으로 팔기', sub: potion.z.name, g: potion.mix.total / G, need: '약초채집, 연금술', why: `${regionName()} 시세, 동선 계산`, tab: 'herb' });
-    if (top) rows.push({ ic: 'inv_pick_02', art: 'hero-ore', name: '광석 캐기', sub: top.z.name, g: top.r.gold / G, need: '채광', why: `${regionName()} 시세, 동선 계산`, tab: 'ore' });
+    const { herb, potion, ore: top } = lastBest(), rows = [];
+    const dug = (x, row) => { if (x) rows.push({ ...row, sub: x.zone, g: x.gold / G, why: `${regionName()} ${ago(x.at)} 시세, 동선 계산` }); };
+    dug(herb, { ic: 'trade_herbalism', art: 'hero-herb', name: '약초 캐서 그대로 팔기', need: '약초채집', tab: 'herb' });
+    dug(potion, { ic: 'trade_alchemy', art: 'hero-herb', name: '약초 캐서 물약으로 팔기', need: '약초채집, 연금술', tab: 'herb' });
+    dug(top, { ic: 'inv_pick_02', art: 'hero-ore', name: '광석 캐기', need: '채광', tab: 'ore' });
+    const none = [!herb && go('herb', '약초채집 열기'), !top && go('ore', '채광 열기')].filter(Boolean);
+    $('all-wait').hidden = !none.length;
+    $('all-wait').replaceChildren(`${herb ? '광석 캐기는' : top ? '약초 캐기는' : '약초와 광석 캐기는'} 동선을 계산해야 금액이 나옵니다. 탭을 한 번 열면 계산해서 여기에도 넣습니다. `, ...none.flatMap((b) => [b, ' ']));
     const z = routeGold(0);
     rows.push({ art: 'dg-zulfarrak', name: '줄파락 솔로 네임드', sub: '우두머리 7명, 시간당 4~5판', lo: z * 4, hi: z * 5, need: '60레벨, 줄파락의 나무망치', why: '상점가(어느 서버나 같음)', tab: 'dungeon' });
     for (const d of F.dungeons.filter((x) => x.top)) rows.push({ art: `dg-${d.art}`, name: `${d.name} 솔로`, lo: d.lo, hi: d.hi, need: `60레벨 ${d.who === '아무나' ? '아무 직업' : d.who}`, why: evidence(d), tab: 'dungeon' });
@@ -395,10 +397,10 @@
       td('n gold', v == null ? '-' : money((v * 168) / c.hours)), td('n', `${c.hours}시간`), td('n', String(state.prices[c.make]?.quantity ?? '-')))));
     const week = (prof) => { const [c, v] = F.cooldowns.filter((x) => x.prof === prof).map((x) => [x, cooldown(x)]).sort((a, b) => b[1] / b[0].hours - a[1] / a[0].hours)[0]; return v > 0 ? `${c.name}만 꾸준히 만들어도 1주일에 약 ${gold((v * 168) / c.hours / G)}입니다.` : ''; };
     const skins = F.farms.filter((x) => x.kind === 'skin').map((x) => korean(x)).filter(Boolean), firstAid = hourPlan(aidPlans().filter(thick)), dishes = hourPlan(cookPlans());
-    const about = (x, f) => (x ? `시간당 약 ${gold(f(x) / G)}(${x.z.name}).` : '시세를 기다리는 중입니다.');
+    const about = (x) => (x ? `시간당 약 ${gold(x.gold / G)}(${x.zone}).` : '탭을 열면 동선을 계산해 금액이 나옵니다.');
     $('prof').replaceChildren(...[
-      ['약초채집', about(herb, (x) => x.r.gold), 'herb'], ['연금술', `캔 약초를 물약으로 만들면 ${about(potion, (x) => x.mix?.total || 0)} ${week('연금술')}`, 'alch'],
-      ['채광', `${about(top, (x) => x.r.gold)} 신비한 수정이 나오느냐에 따라 크게 달라집니다.`, 'ore'],
+      ['약초채집', about(herb), 'herb'], ['연금술', `${potion ? `캔 약초를 물약으로 만들면 ${about(potion)} ` : ''}${week('연금술')}`, 'alch'],
+      ['채광', `${about(top)} 신비한 수정이 나오느냐에 따라 크게 달라집니다.`, 'ore'],
       ['무두질', skins.length ? `${regionName()} 시세로 시간당 약 ${Math.round(Math.min(...skins))}~${gold(Math.max(...skins))}입니다. 해외 최고 기록은 63골드입니다.` : '해외 기록은 시간당 40~63골드입니다.', 'hunt'],
       ['낚시', sea?.total ? `아무 물가에서나 던지면 시간당 최고 약 ${gold(sea.total / G)}(${sea.z.name})로 추정합니다.` : '시세를 기다리는 중입니다.', 'fish'],
       ['응급치료', firstAid.steps.length ? `재료를 사서 만들면 첫 한 시간에 약 ${gold(firstAid.gain / G)}입니다. 매시간 되풀이할 수는 없습니다.` : recipesOf('First Aid').recipes ? '지금은 이익이 나는 제작품이 없습니다.' : '시세를 기다리는 중입니다.', 'aid'],
@@ -427,7 +429,7 @@
   function drawNodes() { nodeMap ??= window.NodeMap(); }
 
   /* ---------- 약초 시세 ---------- */
-  const { weekOf, spark, big, DEMAND, HERBS, MATS, byId, HYJAL, zonesOf, pickHerb, plain } = window.App, atHyjal = new Set(HYJAL.map((x) => x[0]));
+  const { weekOf, spark, big, DEMAND, HERBS, MATS, byId, HYJAL, zonesOf, pickHerb, plain, lastBest, saveBest, keepRoutes, ago, pause, drawHerb } = window.App, atHyjal = new Set(HYJAL.map((x) => x[0]));
   const PRICE_SORT = { now: (x) => x.now, low7: (x) => x.low7, low30: (x) => x.low30, mid: (x) => x.mid, sold: (x) => x.w?.demand && x.w.sold, cheap: (x) => x.gap != null && -x.gap };
   let priceSort = store.get('price-sort', 'now');
   if (!PRICE_SORT[priceSort]) priceSort = 'now';
@@ -452,7 +454,7 @@
         td(`n ${gap == null || Math.abs(gap) < 10 ? '' : gap > 0 ? 'up' : 'down'}`, gap == null ? '-' : `${gap > 0 ? '+' : ''}${gap.toLocaleString()}%`),
         td('', w ? big(id, 'span', { className: 'flow' }, spark(w, 110, 28)) : '-'), td('n', `${listed.toLocaleString()}개`),
         td('', w?.demand ? el('span', { className: 'dm' }, el('b', { className: DEMAND[w.demand], textContent: w.demand }), ` 약 ${w.sold.toLocaleString()}개`) : '-'),
-        td('', zones.length ? el('div', { className: 'spots' }, ...zones.slice(0, 3).map(([z, n, slug]) => el('button', { type: 'button', textContent: z, title: `${z}에서 ${MATS[id]}만 캐는 동선 보기 (자리 ${n}곳)`, onclick() { pickHerb(slug, herb); show('herb', true); document.querySelector('.detail').scrollIntoView(); } }))) : atHyjal.has(id) ? '하이잘 산' : '-'));
+        td('', zones.length ? el('div', { className: 'spots' }, ...zones.slice(0, 3).map(([z, n, slug]) => el('button', { type: 'button', textContent: z, title: `${z}에서 ${MATS[id]}만 캐는 동선 보기 (자리 ${n}곳)`, onclick() { show('herb', true); pickHerb(slug, herb).then(() => document.querySelector('.detail').scrollIntoView()); } }))) : atHyjal.has(id) ? '하이잘 산' : '-'));
     }), find ? '찾는 약초가 없습니다. 이름이나 지역의 일부만 넣어 보세요.' : '시세를 기다리는 중입니다.');
   }
   $('price-find').oninput = drawPrice;
@@ -526,12 +528,12 @@
   for (const b of document.querySelectorAll('[data-band]')) b.onclick = () => { [$('potion-min').value, $('potion-max').value] = b.dataset.band ? b.dataset.band.split('-') : ['', '']; keepPotion(); };
   for (const b of document.querySelectorAll('[data-potion-sort]')) b.onclick = () => { potion.sort = b.dataset.potionSort; keepPotion(); };
 
-  const DRAW = { all: drawAll, herb() {}, price: drawPrice, nodes: drawNodes, alch: drawPotions, ore: drawOre, dungeon() { drawZf(); drawDungeons(); }, hunt() { drawFarms(['skin', 'mob']); }, fish() { drawFish(); drawFarms(['fish']); }, cook: drawCook, aid: drawAid, enchant: drawEnchant, craft: drawCraft, trade() { drawWrits(); drawFlips(); drawFavor(); drawCross(); } };
+  const DRAW = { all: drawAll, herb: drawHerb, price: drawPrice, nodes: drawNodes, alch: drawPotions, ore() { drawOre(); if (ore.old && state.ready && state.asOf) rankOre(); }, dungeon() { drawZf(); drawDungeons(); }, hunt() { drawFarms(['skin', 'mob']); }, fish() { drawFish(); drawFarms(['fish']); }, cook: drawCook, aid: drawAid, enchant: drawEnchant, craft: drawCraft, trade() { drawWrits(); drawFlips(); drawFavor(); drawCross(); } };
   const draw = () => DRAW[tab]?.();
   $('ore-copy-way').onclick = () => copyWay('ore-');
   $('ore-skill').value = store.get('ore-skill', 300);
   $('ore-skill').onchange = () => { store.set('ore-skill', num('ore-skill', 1, 400, 300)); rankOre(); };
-  window.App.onUpdate = () => { draw(); rankOre(); };
+  window.App.onUpdate = () => { ore.old = true; draw(); };
   $('refresh').addEventListener('click', () => { for (const k in crafts) if (!crafts[k].busy) delete crafts[k]; for (const k in others) if (!others[k].busy) delete others[k]; });
   show(fromHash() || store.get('tab', 'all'));
 })();

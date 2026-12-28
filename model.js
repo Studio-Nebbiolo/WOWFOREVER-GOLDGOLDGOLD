@@ -52,9 +52,23 @@
   function shortest(zone, herbs) {
     if (!routes.has(zone)) routes.set(zone, new Map());
     const seen = routes.get(zone), key = [...herbs].sort().join();
-    if (!seen.has(key)) seen.set(key, route(subset(zone, herbs), d, 150));
+    if (!seen.has(key)) {
+      const pins = subset(zone, herbs), name = `${zone.slug} ${key}`, path = memo.read(name, pins) || route(pins, d, 150);
+      memo.write(name, pins, path); seen.set(key, path);
+    }
     return seen.get(key);
   }
+  // 짠 동선을 지점 번호(36진수 두 자리)로 줄여 적어 둔다. 브라우저가 저장했다가 다음에 열 때 돌려주면 다시 짜지 않는다.
+  const memo = {
+    old: {}, used: {},
+    read(name, pins) {
+      const path = this.old[name]?.match(/../g)?.map((x) => pins[parseInt(x, 36)]);
+      return path?.length === pins.length && !path.includes(undefined) && new Set(path).size === path.length ? path : null;
+    },
+    write(name, pins, path) { const at = new Map(pins.map((p, i) => [p, i])); this.used[name] = path.map((p) => at.get(p).toString(36).padStart(2, '0')).join(''); },
+    load(saved) { this.old = saved || {}; },
+    save() { const all = { ...this.old, ...this.used }; return Object.keys(all).length > 2000 ? this.used : all; }, // 너무 쌓이면 이번에 쓴 것만 남긴다
+  };
 
   // 채집 1회의 경매장 수령액(쿠퍼, 수수료 5% 제외 후)
   function nodeValue(slug, herb, price, rare) {
@@ -170,6 +184,6 @@
     return q;
   }
 
-  const api = { haul, rareCount, simulate, best, shortest, tourLength, nodeValue, AH_CUT, PER_NODE };
+  const api = { haul, rareCount, simulate, best, shortest, memo, tourLength, nodeValue, AH_CUT, PER_NODE };
   if (typeof module !== 'undefined') module.exports = api; else root.HerbModel = api;
 })(typeof window === 'undefined' ? globalThis : window);
