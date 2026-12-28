@@ -421,11 +421,11 @@
     await pause(); if (left()) return;
     drawSolo(); keepRoutes();
   }
-  // 동선을 계산할 때마다 가장 좋은 곳을 적어 둔다. '한눈에 비교'는 새로 계산하지 않고 이것을 보여준다. at은 계산에 쓴 시세의 시각
+  // 동선을 계산할 때마다 가장 좋은 곳을 적어 둔다. '한눈에 비교'는 새로 계산하지 않고 이것을 보여준다. at은 계산에 쓴 시세의 시각, rough는 7일 기록 없이 계산해 급등한 값이 섞였을 수 있다는 뜻
   const lastBest = () => store.get('best', {})[house()] || {};
   function saveBest(kind, list, gold) {
     const x = list.reduce((a, b) => (a && gold(a) >= gold(b) ? a : b), null);
-    if (state.ready && state.asOf) store.set('best', { ...store.get('best', {}), [house()]: { ...lastBest(), [kind]: x && { zone: x.z.name, gold: Math.round(gold(x)), at: state.asOf } } });
+    if (state.ready && state.asOf) store.set('best', { ...store.get('best', {}), [house()]: { ...lastBest(), [kind]: x && { zone: x.z.name, gold: Math.round(gold(x)), at: state.asOf, rough: state.region === 'kr' && !week.state.version } } });
   }
 
   const setupTime = () => num('craft-setup', 0, 60, 5) / 60; // 제작품마다 재료를 사고 올리는 시간(시간 단위)

@@ -367,7 +367,7 @@
   };
   function drawAll() {
     const { herb, potion, ore: top } = lastBest(), rows = [];
-    const dug = (x, row) => { if (x) rows.push({ ...row, sub: x.zone, g: x.gold / G, why: `${regionName()} ${ago(x.at)} 시세, 동선 계산` }); };
+    const dug = (x, row) => { if (x) rows.push({ ...row, sub: x.zone, g: x.gold / G, why: `${regionName()} ${ago(x.at)} 시세, 동선 계산${x.rough ? '. 7일 시세를 받기 전이라 급등한 값이 섞였을 수 있습니다' : ''}` }); };
     dug(herb, { ic: 'trade_herbalism', art: 'hero-herb', name: '약초 캐서 그대로 팔기', need: '약초채집', tab: 'herb' });
     dug(potion, { ic: 'trade_alchemy', art: 'hero-herb', name: '약초 캐서 물약으로 팔기', need: '약초채집, 연금술', tab: 'herb' });
     dug(top, { ic: 'inv_pick_02', art: 'hero-ore', name: '광석 캐기', need: '채광', tab: 'ore' });
