@@ -612,13 +612,22 @@ end
 
 --[[ 팔린 것은 세 군데에서 안다. 접속해 있으면 게임이 보내는 판매 신호, 경매장을 열면 내 경매 목록, 우편함을 열면 판매 우편.
      번 금액은 우편에 적힌 실제 금액으로만 센다. 신호와 목록에는 팔린 값이 없어 겹쳐 셀 수 있기 때문이다.
-     own: 경매 번호마다 { id, name, n, each, ends, state = "on"|"sold"|"over", hit = 일부가 팔렸다는 신호를 받은 횟수, sold = 팔린 것을 안 시각 }
+     own: 경매 번호마다 { id, name, n, each, ends, state = "on"|"sold"|"over", hit = 일부가 팔렸는지, due = 그 팔린 것 중 대금이 아직 안 온 개수 }
+     known: 경매 번호마다 어디까지 알렸는지 { left = 안 팔린 것으로 알고 있는 개수, all = 올린 개수, due = 목록에 "판매됨"으로 나온 개수, paid = 그중 대금을 받은 개수,
+       rang = 신호로 알린 시각, listed = 목록을 보고 알린 시각, sold = 처음 팔린 것을 안 시각, ends, at = 마지막으로 본 시각 }
+       묶음이 일부만 팔리면 목록에 같은 번호가 "판매됨"과 "판매 중" 두 줄로 나온다. 목록은 경매 탭을 누를 때마다 다시 오고 그 사이 잠깐 비기도 한다.
+       그래서 알린 것은 목록과 따로 여기에 적어 두고, 새로 팔린 만큼만 한 번 알린다.
      mail: 판매 우편마다 { name, id, n, bid, fee, gold = bid - fee, at = 팔린 시각, exp = 우편이 사라지는 시각, inbox = 우편함에 남아 있는지 } ]]
 local DAY, MAIL_LIFE = 86400, 30 * 86400
 
 function ns.Sales()
 	local b = ns.char.sales or { own = {}, mail = {}, fresh = 0 }
 	ns.char.sales = b
+	if not b.known then
+		-- 예전 판이 적어 둔 것은 이미 알린 것이다
+		b.known = {}
+		for k, o in pairs(b.own) do b.known[k] = { left = o.state == "on" and o.n or 0, all = o.n, sold = o.sold, ends = o.ends, at = GetServerTime() } end
+	end
 	return b
 end
 
@@ -643,47 +652,116 @@ local function tell(count, title, name, id, detail)
 	ns.DrawSales()
 end
 
+local function knownOf(b, auction)
+	local k = b.known[auction] or {}
+	b.known[auction], k.at = k, GetServerTime()
+	return k
+end
+
 -- 판매 신호. 여러 개를 묶어 올린 것은 그중 일부만 팔려도 같은 신호가 온다
 local heard = 0
 local function soldNow(auction, name)
 	heard = GetTime()
-	local o = auction and ns.Sales().own[auction]
+	local b, now = ns.Sales(), GetServerTime()
+	local o, k = auction and b.own[auction], auction and knownOf(b, auction)
+	-- 남은 것이 없는 경매의 신호는 이미 알린 것이 또 온 것이다
+	if k and k.left == 0 then return end
+	-- 경매장을 열어 두면 목록이 신호보다 먼저 올 때가 있다. 그때는 이미 알렸다
+	if k and k.listed and now - k.listed < 10 then k.listed = nil return end
 	name = o and o.name or plainName(name) or "올린 물건"
 	local detail
 	if o then
-		if o.n > 1 then o.hit = (o.hit or 0) + 1 else o.state, o.sold = "sold", GetServerTime() end
+		if o.n > 1 then k.rang, o.hit = now, true else o.state, o.due, k.left, k.sold = "sold", nil, 0, k.sold or now end
 		if o.each then detail = "개당 " .. Model.Money(o.each) end
+	elseif k then
+		k.rang = now
+	else
+		-- 번호 없이 이름만 왔다. 목록을 읽을 때 같은 이름을 또 알리지 않는다
+		for id, x in pairs(b.own) do if x.name == name and x.state == "on" then knownOf(b, id).rang = now end end
 	end
 	tell(1, "팔렸습니다!", name, o and o.id or idOf(name), detail)
 end
 
 local function expired(auction)
-	local o = ns.Sales().own[auction]
+	local b = ns.Sales()
+	local o = b.own[auction]
 	if not o or o.state ~= "on" then return end
-	o.state = "over"
+	o.state, knownOf(b, auction).left = "over", 0
 	ns.Print(("|cffff9a5c기간이 끝났습니다|r %s %d개. 우편함으로 돌아옵니다."):format(o.name, o.n))
 	ns.DrawSales()
 end
 
--- 경매장을 열었을 때의 내 경매 목록
+-- 지난번에 본 뒤로 새로 팔린 개수. n = 지금 팔고 있는 개수, due = 목록에 "판매됨"으로 나온 개수
+local function newlySold(k, n, due, now, full)
+	if not k.left then return due - (k.due or 0) end -- 처음 보는 경매
+	if n > 0 then return k.left - n end
+	if not full then return 0 end -- 목록이 나눠서 온다. "판매 중" 줄이 아직 안 왔을 수 있다
+	-- 남은 것이 없다. 기간이 끝났으면 "판매됨"이 늘어난 만큼만 팔린 것이다
+	if k.ends and k.ends <= now then return due - (k.due or 0) end
+	return math.min(k.left, due)
+end
+
+-- 경매장을 열었을 때와 경매 탭을 눌렀을 때의 내 경매 목록
 local house
 local function readOwned()
 	local b, now, own, news = ns.Sales(), GetServerTime(), {}, {}
+	local full = C_AuctionHouse.HasFullOwnedAuctionResults()
+	-- 같은 번호의 줄을 하나로 모은다
 	for _, a in ipairs(C_AuctionHouse.GetOwnedAuctions()) do
-		local was, id = b.own[a.auctionID], a.itemKey.itemID
-		local o = { id = id, name = itemName(id, a.itemLink), n = a.quantity, each = a.buyoutAmount or a.bidAmount, ends = a.timeLeftSeconds and now + a.timeLeftSeconds or was and was.ends }
-		o.state = a.status == Enum.AuctionStatus.Sold and "sold" or "on"
-		if o.state == "sold" then o.sold = was and was.sold or now end
-		own[a.auctionID] = o
-		if was and was.name ~= o.name and not ns.NAMES[id] and not plainName(a.itemLink) then o.name = was.name end
-		-- 이미 신호로 알린 것은 다시 알리지 않는다
-		local sold = o.state == "sold" and (not was or was.state ~= "sold") and o.n or was and was.state == "on" and o.state == "on" and was.n - o.n or 0
-		if sold > 0 and not (was and was.hit) then news[#news + 1] = { o, sold } end
+		local id, key, each = a.itemKey.itemID, a.auctionID, a.buyoutAmount or a.bidAmount
+		local was, o = b.own[key], own[key]
+		if not o then
+			o = { id = id, name = itemName(id, a.itemLink), n = 0, due = 0, each = each, ends = was and was.ends }
+			if was and was.name ~= o.name and not ns.NAMES[id] and not plainName(a.itemLink) then o.name = was.name end
+			own[key] = o
+		end
+		if a.status == Enum.AuctionStatus.Sold then
+			o.due = o.due + a.quantity
+		else
+			o.n, o.each = o.n + a.quantity, each
+			if a.timeLeftSeconds then o.ends = now + a.timeLeftSeconds end
+		end
 	end
-	if not C_AuctionHouse.HasFullOwnedAuctionResults() then
+	-- 팔린 몫이 새 번호로 따로 나오더라도 줄어든 묶음과 겹쳐 알리지 않는다
+	local count, drop = {}, {}
+	local function kind(o) return o.id .. ":" .. (o.each or 0) end
+	for key, o in pairs(own) do
+		local k = knownOf(b, key)
+		count[key] = newlySold(k, o.n, o.due, now, full)
+		if k.left then drop[kind(o)] = (drop[kind(o)] or 0) + math.max(0, count[key]) end
+	end
+	for key, o in pairs(own) do
+		local k, seen = b.known[key], drop[kind(o)] or 0
+		if not k.left and o.n == 0 and seen >= o.due then drop[kind(o)], count[key] = seen - o.due, 0 end
+		if count[key] > 0 then
+			k.sold = k.sold or now
+			-- 신호로 이미 알린 것은 다시 알리지 않는다
+			if k.rang then k.rang = nil else news[#news + 1], k.listed = { o, count[key] }, now end
+		elseif k.rang and now - k.rang > 120 then
+			k.rang = nil
+		end
+		k.all = math.max(k.all or 0, k.left or 0, o.n + o.due)
+		if full or o.n > 0 then k.left = math.min(k.left or o.n, o.n) end
+		k.due, k.ends = full and o.due or math.max(k.due or 0, o.due), o.ends or k.ends
+		-- 대금을 받은 뒤에도 "판매됨" 줄이 남아 있으면 받을 돈으로 세지 않는다
+		if full and k.paid then k.paid = math.min(k.paid, o.due) end
+		local due = o.due - (k.paid or 0)
+		if not full and o.n == 0 and b.own[key] then
+			own[key] = b.own[key]
+		elseif o.n > 0 then
+			o.state, o.hit, o.due = "on", k.all > o.n or nil, due > 0 and due or nil
+		elseif due > 0 then
+			o.state, o.n, o.due = "sold", due, nil
+		else
+			own[key] = nil
+		end
+	end
+	if not full then
 		-- 목록을 다 받지 못했으면 아는 것을 지우지 않고 보탠다
 		for k, o in pairs(b.own) do own[k] = own[k] or o end
 	end
+	-- 경매는 길어야 이틀이라, 나흘 넘게 안 보인 번호는 다시 나오지 않는다
+	for key, k in pairs(b.known) do if not own[key] and now - k.at > 4 * DAY then b.known[key] = nil end end
 	b.own, b.seen = own, now
 	if #news > 0 then
 		local o, n = news[1][1], news[1][2]
@@ -738,9 +816,16 @@ local function readMail()
 			b.mail[#b.mail + 1] = m
 			news, gold = news + 1, gold + m.gold
 			-- 돈이 온 것은 "받을 돈"에서 뺀다. 팔린 것을 알기 전에 온 우편은 다른 판매의 돈이다
-			local paid
-			for k, o in pairs(b.own) do if o.state == "sold" and o.name == m.name and m.at >= (o.sold or 0) - 120 and (not paid or o.n == m.n) then paid = k end end
-			if paid then b.own[paid] = nil end
+			local paid, due
+			for key, o in pairs(b.own) do
+				local n = o.state == "sold" and o.n or o.due
+				if n and o.name == m.name and m.at >= (knownOf(b, key).sold or 0) - 120 and (not paid or n == m.n) then paid, due = key, n end
+			end
+			if paid then
+				local o, k, rest = b.own[paid], b.known[paid], due > m.n and due - m.n or nil
+				k.paid = (k.paid or 0) + math.min(m.n, due)
+				if o.state ~= "sold" then o.due = rest elseif rest then o.n = rest else b.own[paid] = nil end
+			end
 		end
 	end
 	for k = #b.mail, 1, -1 do if not b.mail[k].inbox and b.mail[k].at < now - MAIL_LIFE - DAY then table.remove(b.mail, k) end end
@@ -761,7 +846,7 @@ function ns.Income()
 		if m.at >= dawn then today = today + m.gold end
 		if m.at >= now - 7 * DAY then week = week + m.gold end
 	end
-	for _, o in pairs(b.own) do if o.state == "sold" and o.each then wait = wait + o.each * o.n * Model.AH_KEEP end end
+	for _, o in pairs(b.own) do wait = wait + (o.each or 0) * (o.state == "sold" and o.n or o.due or 0) * Model.AH_KEEP end
 	return today, week, math.max(wait, b.wait or 0)
 end
 
@@ -802,7 +887,11 @@ local function arrive()
 	end)
 end
 on.PLAYER_LOGOUT = remember -- /reload 때도 불린다
-on.PLAYER_ENTERING_WORLD = arrive
+function on.PLAYER_ENTERING_WORLD(login)
+	-- 접속을 끊은 사이에는 신호가 오지 않는다. 그동안 팔린 것은 목록을 보고 알린다
+	if login then for _, k in pairs(ns.Sales().known) do k.rang = nil end end
+	arrive()
+end
 on.ZONE_CHANGED_NEW_AREA = arrive
 function on.SKILL_LINES_CHANGED() if ns.db and ns.WindowShown and ns.WindowShown() and not ns.char.session then ns.Prepare() end end
 on.LOOT_READY, on.LOOT_OPENED, on.LOOT_CLOSED = onLootOpen, onLootOpen, onLootClose
@@ -834,7 +923,12 @@ end
 function on.AUCTION_HOUSE_SHOW() house = true; askOwned(1) end
 function on.AUCTION_HOUSE_CLOSED() house = nil end
 function on.AUCTION_HOUSE_AUCTION_CREATED() askOwned(2) end
-function on.AUCTION_CANCELED(auction) ns.Sales().own[auction] = nil; askOwned(2); ns.DrawSales() end
+function on.AUCTION_CANCELED(auction)
+	local b = ns.Sales()
+	b.own[auction], knownOf(b, auction).left = nil, 0
+	askOwned(2)
+	ns.DrawSales()
+end
 on.OWNED_AUCTIONS_UPDATED = readOwned
 function on.MAIL_SHOW() mailbox = true end
 function on.MAIL_CLOSED() mailbox = nil end

@@ -373,16 +373,20 @@ function ns.DrawSales()
 	shop.sound:SetText(ns.db.quiet and "소리 꺼짐" or "소리 켜짐")
 	-- 같은 물건을 같은 값에 올린 것은 한 줄로 모은다
 	local groups, list = {}, {}
-	for _, o in pairs(b.own) do
-		local state = o.state == "on" and o.ends and o.ends <= now and "over" or o.state
+	local function add(o, state, n)
 		local key = o.id .. ":" .. (o.each or 0) .. ":" .. state
 		local g = groups[key]
 		if not g then
-			g = { id = o.id, name = o.name, each = o.each, state = state, n = 0, count = 0 }
+			g = { id = o.id, name = o.name, each = o.each, state = state, n = 0 }
 			groups[key], list[#list + 1] = g, g
 		end
-		g.n, g.count, g.hit = g.n + o.n, g.count + 1, g.hit or o.hit
+		g.n, g.hit = g.n + n, g.hit or o.hit
 		if o.ends then g.ends = math.min(g.ends or o.ends, o.ends) end
+	end
+	for _, o in pairs(b.own) do
+		add(o, o.state == "on" and o.ends and o.ends <= now and "over" or o.state, o.n)
+		-- 일부만 팔린 묶음은 팔린 만큼을 따로 보여 준다
+		if o.due and o.state ~= "sold" then add(o, "sold", o.due) end
 	end
 	local order = { sold = 1, on = 2, over = 3 }
 	table.sort(list, function(x, y)
