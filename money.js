@@ -427,11 +427,10 @@
   function drawNodes() { nodeMap ??= window.NodeMap(); }
 
   /* ---------- 약초 시세 ---------- */
-  const { weekOf, spark, big, DEMAND, HERBS, MATS, byId, HYJAL, zonesOf, pickHerb } = window.App, atHyjal = new Set(HYJAL.map((x) => x[0]));
+  const { weekOf, spark, big, DEMAND, HERBS, MATS, byId, HYJAL, zonesOf, pickHerb, plain } = window.App, atHyjal = new Set(HYJAL.map((x) => x[0]));
   const PRICE_SORT = { now: (x) => x.now, low7: (x) => x.low7, low30: (x) => x.low30, mid: (x) => x.mid, sold: (x) => x.w?.demand && x.w.sold, cheap: (x) => x.gap != null && -x.gap };
   let priceSort = store.get('price-sort', 'now');
   if (!PRICE_SORT[priceSort]) priceSort = 'now';
-  const plain = (s) => s.toLowerCase().replace(/\s/g, '');
   function drawPrice() {
     for (const b of document.querySelectorAll('[data-price-sort]')) b.setAttribute('aria-pressed', b.dataset.priceSort === priceSort);
     const find = plain($('price-find').value), key = PRICE_SORT[priceSort];
@@ -460,7 +459,7 @@
   for (const b of document.querySelectorAll('[data-price-sort]')) b.onclick = () => { priceSort = b.dataset.priceSort; store.set('price-sort', priceSort); drawPrice(); };
 
   /* ---------- 물약 판매량 순위 ---------- */
-  const { margin, howTo, madeName } = window.App;
+  const { margin, howTo, madeName, seeking, seek, doing, sayFound } = window.App;
   const PLACED = new Set([279970, 279956, 279990]); // 발효조, 마나 우물, 연금술 실험실: 효과는 있지만 마시는 것이 아니다
   const POTION_SORT = { sold: (x) => x.sold, worth: (x) => x.worth, now: (x) => x.at, gain: (x) => x.gain, share: (x) => (x.share == null ? null : -x.share) };
   const POTION_IN = ['potion-min', 'potion-max', 'potion-sold', 'potion-cost'], POTION_FIRST = 30;
@@ -472,10 +471,8 @@
   function potionRows() {
     const best = new Map(); // 만드는 법이 여럿이면 재료비가 가장 싼 것
     for (const r of state.recipes) {
-      const id = r.result.id;
-      if (!potion.other && (!window.HERB_EFFECTS[id] || PLACED.has(id))) continue;
-      const made = (r.result.qtyMin + r.result.qtyMax) / 2 || 1, cost = r.cost == null || r.unpriced?.length ? null : margin(r).cost / made;
-      if (!best.has(id) || (cost ?? Infinity) < (best.get(id).cost ?? Infinity)) best.set(id, { id, r, made, cost });
+      const id = r.result.id, made = (r.result.qtyMin + r.result.qtyMax) / 2 || 1, cost = r.cost == null || r.unpriced?.length ? null : margin(r).cost / made, other = !window.HERB_EFFECTS[id] || PLACED.has(id);
+      if (!best.has(id) || (cost ?? Infinity) < (best.get(id).cost ?? Infinity)) best.set(id, { id, r, made, cost, other });
     }
     return [...best.values()].map((x) => {
       const p = state.prices[x.id], w = weekOf(x.id), now = p?.quantity && p.minBuyout ? p.minBuyout : null, mid = p?.median7d || null, sale = saleNow(x.id) || null;
@@ -491,29 +488,40 @@
     const least = val('potion-sold') || 0, most = val('potion-cost') || Infinity, band = `${lo ?? ''}-${hi ?? ''}`;
     for (const b of document.querySelectorAll('[data-potion-sort]')) b.setAttribute('aria-pressed', b.dataset.potionSort === potion.sort);
     for (const b of document.querySelectorAll('[data-band]')) b.setAttribute('aria-pressed', (b.dataset.band || '-') === band);
-    const all = potionRows(), known = all.some((x) => x.sold != null), key = POTION_SORT[potion.sort];
-    const rate = (x) => key(x) ?? -Infinity;
-    const rows = all.filter((x) => (lo == null || x.at >= lo * 100) && (hi == null || x.at <= hi * 100) && (!least || x.sold >= least) && (most === Infinity || (x.share != null && x.share * 100 <= most)))
-      .sort((a, b) => { const x = rate(a), y = rate(b); return x === y ? (b.sold || 0) - (a.sold || 0) || b.at - a.at : y > x ? 1 : -1; });
+    const all = potionRows(), known = all.some((x) => x.sold != null), key = POTION_SORT[potion.sort], q = seeking();
+    const rate = (x) => key(x) ?? -Infinity, shown = (x) => potion.other || !x.other;
+    const fits = (x) => shown(x) && (lo == null || x.at >= lo * 100) && (hi == null || x.at <= hi * 100) && (!least || x.sold >= least) && (most === Infinity || (x.share != null && x.share * 100 <= most));
+    const ranked = all.filter(fits).sort((a, b) => { const x = rate(a), y = rate(b); return x === y ? (b.sold || 0) - (a.sold || 0) || b.at - a.at : y > x ? 1 : -1; });
+    // 순위는 찾기로 거르기 전에 매긴다. 이름이 맞는 것을 효과나 재료만 맞는 것보다 앞에 둔다
+    ranked.forEach((x, i) => { x.rank = i + 1; });
+    for (const x of all) x.hit = seek(x.r, q);
+    const rows = ranked.filter((x) => x.hit).sort((a, b) => b.hit - a.hit), off = q ? all.filter((x) => x.hit && !fits(x)) : [];
     const wait = state.region === 'kr' && all.length && !known ? ' 판매량은 7일 시세를 다 받으면 나옵니다.' : '';
-    put('potion-count', all.length ? `${all.length}가지 가운데 ${rows.length}가지${wait}` : '');
+    sayFound('potion-count', !all.length ? '' : q ? `찾은 것 ${rows.length}가지` : `${all.filter(shown).length}가지 가운데 ${rows.length}가지${wait}`, off.length, () => {
+      for (const f of POTION_IN) $(f).value = '';
+      $('potion-other').checked ||= off.some((x) => x.other); keepPotion();
+    });
+    // 이름이 아니라 효과나 재료로 찾은 것은 어디가 맞았는지 보여준다
+    const why = (x) => (x.hit > 1 ? null : el('div', { className: 'how', textContent: doing(x.id, q) ? window.HERB_EFFECTS[x.id] : `재료: ${x.r.reagents.map((m) => `${madeName(m)} ${m.qty}`).join(', ')}` }));
     const sub = (cls, text) => el('div', { className: `aux ${cls}`, textContent: text });
-    fill('potions', rows.slice(0, potionAll ? Infinity : POTION_FIRST).map((x, i) => {
+    fill('potions', rows.slice(0, potionAll ? Infinity : POTION_FIRST).map((x) => {
       const name = item(x.id, madeName(x.r.result)), hot = spike(x.id); name.dataset.big = x.id;
-      return el('tr', {}, td('n rank-n', String(i + 1)),
-        td('', name, hot ? el('span', { className: 'spike', textContent: '급등', title: hot }) : null, howTo(x.r, (x.gain || 0) * x.made)),
+      return el('tr', {}, td('n rank-n', String(x.rank)),
+        td('', name, hot ? el('span', { className: 'spike', textContent: '급등', title: hot }) : null, why(x), howTo(x.r, (x.gain || 0) * x.made)),
         td('n gold', x.now ? money(x.now) : '매물 없음'), td('n', x.mid ? money(x.mid) : '-'),
         td('n', x.sold == null ? '-' : `${x.sold.toLocaleString()}개`, x.w?.demand ? el('div', { className: 'aux dm' }, el('b', { className: DEMAND[x.w.demand], textContent: `수요 ${x.w.demand}` })) : null),
         td('n', x.cost == null ? '-' : money(x.cost), x.share == null ? null : sub(x.share <= 0.5 ? 'up' : x.share > 0.95 ? 'down' : '', `판매가의 ${Math.round(x.share * 100).toLocaleString()}%`)),
         td(`n ${x.gain == null ? '' : x.gain > 0 ? 'up' : 'down'}`, x.gain == null ? '-' : money(x.gain)),
         td(`n ${x.worth > 0 ? 'gold' : ''}`, x.worth == null ? '-' : x.worth > 0 ? money(x.worth) : '손해'), td('n', `${x.listed.toLocaleString()}개`));
-    }), !all.length ? '연금술 시세를 기다리는 중입니다.' : least && !known ? '판매량을 받는 중입니다. 잠시 뒤에 나옵니다.' : '조건에 맞는 물약이 없습니다. 가격대를 넓혀 보세요.');
+    }), !all.length ? '연금술 시세를 기다리는 중입니다.' : least && !known ? '판매량을 받는 중입니다. 잠시 뒤에 나옵니다.' : q && !off.length ? '찾는 물약이 없습니다. 이름, 효과, 재료의 일부만 넣어 보세요.' : '조건에 맞는 물약이 없습니다. 가격대를 넓혀 보세요.');
     $('potion-more').hidden = potionAll || rows.length <= POTION_FIRST;
     $('potion-more').textContent = `나머지 ${(rows.length - POTION_FIRST).toLocaleString()}가지 모두 보기`;
   }
   const keepPotion = () => { for (const f of POTION_IN) potion[f] = $(f).value; potion.other = $('potion-other').checked; store.set('potion', potion); potionAll = false; drawPotions(); };
   for (const f of POTION_IN) $(f).oninput = keepPotion;
   $('potion-other').onchange = keepPotion;
+  // 찾기 칸은 판매량 순위와 만들어 팔기 양쪽에 있고, 어느 쪽에 넣어도 두 표가 함께 걸러진다
+  for (const [a, b] of [['potion-find', 'alch-find'], ['alch-find', 'potion-find']]) $(a).oninput = () => { $(b).value = $(a).value; potionAll = false; state.limit = window.App.FIRST; drawPotions(); window.App.drawAlchemy(); };
   $('potion-more').onclick = () => { potionAll = true; drawPotions(); };
   for (const b of document.querySelectorAll('[data-band]')) b.onclick = () => { [$('potion-min').value, $('potion-max').value] = b.dataset.band ? b.dataset.band.split('-') : ['', '']; keepPotion(); };
   for (const b of document.querySelectorAll('[data-potion-sort]')) b.onclick = () => { potion.sort = b.dataset.potionSort; keepPotion(); };

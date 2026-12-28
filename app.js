@@ -886,6 +886,13 @@
   const ALCH_SORT = { hourly: (x) => x.hourly ?? -1e15, total: (x) => x.total, rate: (x) => x.rate, gain: (x) => x.gain };
   const alchSort = () => (ALCH_SORT[state.alchSort] ? state.alchSort : 'hourly');
   const madeName = (x) => KO[slugOf(x.name)] || nameOf(x.id) || x.name;
+  // 연금술 탭의 찾기. 이름이 맞으면 2, 효과나 재료가 맞으면 1, 아니면 0. 찾는 글이 없으면 모두 2
+  const plain = (s) => s.toLowerCase().replace(/\s/g, '');
+  const seeking = () => $('potion-find').value.trim().toLowerCase();
+  const doing = (id, q) => (effect(id) || '').toLowerCase().includes(q); // 문장이라 띄어쓰기까지 맞춰 본다. '감지 능력'이 '지능'으로 잡히지 않게
+  const seek = (r, q) => (plain(madeName(r.result)).includes(plain(q)) ? 2 : doing(r.result.id, q) || r.reagents.some((x) => plain(madeName(x)).includes(plain(q))) ? 1 : 0);
+  // 찾은 수를 적고, 조건에 걸려 안 보이는 것이 있으면 조건을 푸는 단추를 붙인다
+  const sayFound = (id, text, off, clear) => $(id).replaceChildren(text, ...(off ? [`, 정한 조건에 걸려 안 보이는 것 ${off}가지 `, el('button', { type: 'button', textContent: '조건 없이 보기', onclick: clear })] : []));
   // 어디에 올려도 큰 툴팁이 뜨는 요소
   const big = (id, tag, ...rest) => { const e = el(tag, ...rest); e.dataset.big = id; return e; };
   function drawHour(pre, plan) {
@@ -912,15 +919,17 @@
     $('alch-skill2').value = $('alch-skill').value;
     for (const b of document.querySelectorAll('[data-alch-sort]')) b.setAttribute('aria-pressed', b.dataset.alchSort === alchSort());
     // 지금 만들 수 없는 것(재료 매물 없음, 골드 부족)은 어느 정렬에서나 뒤로 보낸다
-    const list = alchPlans().filter((p) => (!herbOnly || p.r.reagents.some((x) => herbIds.has(x.id))) && (!liquid || (p.r.resultListed || 0) >= 10) && (!gainOnly || p.gain > 0))
-      .sort((a, b) => (b.n > 0) - (a.n > 0) || key(b) - key(a) || b.gain - a.gain);
+    const q = seeking(), found = alchPlans().filter((p) => seek(p.r, q));
+    const list = found.filter((p) => (!herbOnly || p.r.reagents.some((x) => herbIds.has(x.id))) && (!liquid || (p.r.resultListed || 0) >= 10) && (!gainOnly || p.gain > 0))
+      .sort((a, b) => seek(b.r, q) - seek(a.r, q) || (b.n > 0) - (a.n > 0) || key(b) - key(a) || b.gain - a.gain);
+    sayFound('alch-count', q ? `찾은 것 ${list.length}가지` : '', q && found.length - list.length, () => { for (const f of ['gain-only', 'liquid', 'herb-only']) $(f).checked = false; $('liquid').onchange(); });
     drawHour('hour', hourPlan(list));
     const pct = (p) => `${Math.round(p.rate * 100).toLocaleString()}%`, sub = (...kids) => el('div', { className: 'aux' }, ...kids);
     $('alch-top').replaceChildren(...list.filter((p) => p.n > 0 && p.gain > 0).slice(0, 3).map((p, i) => big(p.r.result.id, 'li', {}, el('span', { className: 'medal', textContent: String(i + 1) }), icon(p.r.result.id),
       el('div', {}, el('strong', { textContent: kor(p.r.result.name) }), el('div', { className: 'gold-big' }, p.hourly != null ? `시간당 ${money(p.hourly)}` : `+${money(p.total)}`), sub(`${p.n.toLocaleString()}회 제작 · ${clock(p.time)} · 이익 ${money(p.total)}`), sub(`재료비 ${money(p.n * p.cost)} · 이익률 ${pct(p)}`)))));
     const tb = $('alch').tBodies[0];
     tb.replaceChildren(...list.slice(0, state.limit).map((p) => planRow(p, howTo(p.r, p.gain))));
-    if (!list.length) tb.append(el('tr', {}, el('td', { colSpan: 9, textContent: state.recipes.length ? '조건에 맞는 제작법이 없습니다. 위의 조건을 바꿔 보세요.' : '연금술 시세를 기다리는 중입니다.' })));
+    if (!list.length) tb.append(el('tr', {}, el('td', { colSpan: 9, textContent: q && !found.length ? '찾는 물약이 없습니다. 이름, 효과, 재료의 일부만 넣어 보세요.' : state.recipes.length ? '조건에 맞는 제작법이 없습니다. 위의 조건을 바꿔 보세요.' : '연금술 시세를 기다리는 중입니다.' })));
     label($('alch'));
     $('more').hidden = list.length <= state.limit;
   }
@@ -939,7 +948,7 @@
   };
 
   // money.js(채광, 던전, 제작 탭)가 함께 쓰는 것들
-  window.App = { house, market, regionName, $, API, M, COLORS, el, pic, thumb, put, icon, item, items, label, num, money, price, spike, saleNow, options, get, fetchPrices, reprice, state, store, mine, priceInput, showWay, copyWay, alchPlans, plansOf, hourPlan, drawHour, planRow, vendor, clock, kor, margin, howTo, madeName, attachWeek, weekBasis, weekOf, monthSince, spark, big, DEMAND, HERBS, MATS, byId, skillOf, slugOf, HYJAL, zonesOf: (h) => [...(HERB_ZONES[h] || [])].sort((a, b) => b[1] - a[1]),
+  window.App = { house, market, regionName, $, API, M, COLORS, el, pic, thumb, put, icon, item, items, label, num, money, price, spike, saleNow, options, get, fetchPrices, reprice, state, store, mine, priceInput, showWay, copyWay, alchPlans, plansOf, hourPlan, drawHour, planRow, vendor, clock, kor, margin, howTo, madeName, plain, seeking, seek, doing, sayFound, drawAlchemy, FIRST, attachWeek, weekBasis, weekOf, monthSince, spark, big, DEMAND, HERBS, MATS, byId, skillOf, slugOf, HYJAL, zonesOf: (h) => [...(HERB_ZONES[h] || [])].sort((a, b) => b[1] - a[1]),
     pickHerb(zone, herb) { pickZone(zone); state.manual = new Set([herb]); drawZone(); } };
 
   function pickFaction(f) {

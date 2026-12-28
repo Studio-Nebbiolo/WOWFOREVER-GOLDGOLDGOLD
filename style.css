@@ -504,3 +504,5 @@ tbody tr:hover { background: color-mix(in srgb, var(--raise) 55%, transparent); 
 #potions td { vertical-align: top; } #potions td.n { white-space: nowrap; } #potions .dm { flex-basis: auto; } #potions .how { max-width: 420px; }
 .potion-how { margin-top: 14px; color: var(--dim); font-size: 14px; } .potion-how summary { cursor: pointer; }
 @media (max-width: 760px) { .potion-band button, .potion-sort button { flex: 1 1 30%; min-height: 40px; } #potions td:first-child { grid-column: 1 / 2; } #potions td:nth-child(2):not([colspan]) { grid-column: 2 / -1; } #potions td:nth-child(2)::before { content: none; } #potions .how { max-width: none; } }
+/* 휴대폰에서 물약을 찾는 동안은 조건 칸을 접어 결과가 바로 아래에 보이게 한다 */
+@media (max-width: 760px) { #p-alch .block:has(.find input:not(:placeholder-shown)) :is(.mix-opts, .sort, .filters) { display: none; } }
